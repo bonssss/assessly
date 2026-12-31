@@ -22,6 +22,10 @@ import type {
 import { getPlatformSettings } from "../settings/platform-settings.js";
 import type { UserRole } from "../../common/types/index.js";
 
+/** Only this hash is stored, so a leaked database cannot be used to reset passwords. */
+const hashResetToken = (token: string): string =>
+  crypto.createHash("sha256").update(token).digest("hex");
+
 export class AuthService {
   async register(data: RegisterInput) {
     const { fullName, email, password, departmentIds } = data;
@@ -259,7 +263,7 @@ export class AuthService {
     await prisma.passwordResetToken.create({
       data: {
         userId: user.id,
-        token,
+        token: hashResetToken(token),
         expiresAt,
       },
     });
@@ -289,7 +293,7 @@ export class AuthService {
     const { token, newPassword } = data;
 
     const resetRecord = await prisma.passwordResetToken.findUnique({
-      where: { token },
+      where: { token: hashResetToken(token) },
       include: { user: true },
     });
 
