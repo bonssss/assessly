@@ -7,7 +7,7 @@ export const queryAuditLogsSchema = z.object({
   startDate: z.string().datetime().optional(),
   endDate: z.string().datetime().optional(),
   page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(20),
+  limit: z.coerce.number().int().positive().max(500).default(20),
 });
 
 export const queryUsersSchema = z.object({
@@ -15,7 +15,7 @@ export const queryUsersSchema = z.object({
   role: z.enum(["STUDENT", "ADMIN", "SUPER_ADMIN"]).optional(),
   departmentId: z.string().uuid().optional(),
   page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(20),
+  limit: z.coerce.number().int().positive().max(500).default(20),
 });
 
 export const updateUserRoleSchema = z.object({

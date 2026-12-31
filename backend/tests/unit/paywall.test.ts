@@ -42,7 +42,7 @@ const fakePrisma: any = {
       return attempt;
     },
   },
-  studentAnswer: {
+  studentAnswer: { findFirst: async () => null,
     findMany: async () => [{ question, selectedOptionId: null }],
     create: async () => ({}),
   },

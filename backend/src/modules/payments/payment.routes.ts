@@ -4,6 +4,8 @@ import {
   createPaymentSettingHandler,
   listPackagesHandler,
   createPackageHandler,
+  listAllPackagesHandler,
+  updatePackageHandler,
   submitPaymentHandler,
   getReceiptPreviewHandler,
   serveLocalReceiptFileHandler,
@@ -21,6 +23,7 @@ import {
   approvePaymentSchema,
   rejectPaymentSchema,
   createPackageSchema,
+  updatePackageSchema,
   paymentSettingSchema,
 } from "./payment.schema.js";
 
@@ -99,6 +102,23 @@ router.post(
   requireRoles("ADMIN", "SUPER_ADMIN"),
   validateBody(createPackageSchema),
   createPackageHandler
+);
+
+// Admin lists every package, including drafts and archived ones
+router.get(
+  "/admin/packages",
+  requireAuth,
+  requireRoles("ADMIN", "SUPER_ADMIN"),
+  listAllPackagesHandler
+);
+
+// Admin changes a package's name, price, duration or status
+router.patch(
+  "/admin/packages/:id",
+  requireAuth,
+  requireRoles("ADMIN", "SUPER_ADMIN"),
+  validateBody(updatePackageSchema),
+  updatePackageHandler
 );
 
 // Super Admin configures payment method details (Telebirr/CBE)

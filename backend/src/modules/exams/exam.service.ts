@@ -20,6 +20,9 @@ import { IN_QUESTION_BANK } from "../questions/question.service.js";
 import { ExamAttemptService } from "./exam-attempt.service.js";
 import { ExamScoringService } from "./exam-scoring.service.js";
 
+/** Archived exams stay only for past results. */
+export const EXAM_IN_USE = { status: { not: "ARCHIVED" } } as const;
+
 export class ExamService {
   constructor(
     private readonly attemptService = new ExamAttemptService(),
@@ -117,8 +120,13 @@ export class ExamService {
         });
 
         const questions = await tx.question.findMany({
-          where: { id: { in: questionIds } },
+          where: { id: { in: questionIds }, departmentId: exam.departmentId, ...IN_QUESTION_BANK },
         });
+        if (questions.length !== questionIds.length) {
+          throw new BadRequestError(
+            "One or more selected questions no longer exist or belong to a different department"
+          );
+        }
 
         await tx.examQuestion.createMany({
           data: questionIds.map((qId, index) => {
@@ -152,17 +160,33 @@ export class ExamService {
   }
 
   /**
-   * Admin: Delete an exam
+   * Admin: Delete an exam. One that students have taken is archived, so they keep their results.
    */
-  async deleteExam(id: string) {
-    const exam = await prisma.exam.findUnique({
-      where: { id },
-    });
-    if (!exam) {
-      throw new NotFoundError("Exam not found");
-    }
-    return prisma.exam.delete({
-      where: { id },
+  async deleteExam(actorId: string, id: string): Promise<{ archived: boolean }> {
+    return prisma.$transaction(async (tx) => {
+      // Locks the exam so nobody can start it between the count and the delete
+      await tx.$queryRaw`SELECT id FROM exams WHERE id = ${id} FOR UPDATE`;
+      const exam = await tx.exam.findUnique({ where: { id } });
+      if (!exam) {
+        throw new NotFoundError("Exam not found");
+      }
+
+      const archived = (await tx.examAttempt.count({ where: { examId: id } })) > 0;
+      if (archived) {
+        await tx.exam.update({ where: { id }, data: { status: "ARCHIVED" } });
+      } else {
+        await tx.exam.delete({ where: { id } });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: archived ? "EXAM_ARCHIVED" : "EXAM_DELETED",
+          entityType: "EXAM",
+          entityId: id,
+          metadata: { title: exam.title },
+        },
+      });
+      return { archived };
     });
   }
 
@@ -254,7 +278,7 @@ export class ExamService {
 
     const where: any = {};
     if (departmentId) where.departmentId = departmentId;
-    if (status) where.status = status;
+    where.status = status ?? EXAM_IN_USE.status;
 
     const [total, exams] = await Promise.all([
       prisma.exam.count({ where }),
@@ -271,6 +295,7 @@ export class ExamService {
               _count: { select: { questions: { where: IN_QUESTION_BANK } } },
             },
           },
+          questions: { select: { questionId: true }, orderBy: { sequence: "asc" } },
           _count: { select: { questions: true, attempts: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -296,6 +321,7 @@ export class ExamService {
           bankQuestionCount: bankCount,
           questionsCount: questionCount,
           questions: Array.from({ length: questionCount }),
+          questionIds: e.questions.map((link) => link.questionId),
           attemptsCount: e._count.attempts,
           feedbackPolicy: e.feedbackPolicy,
           status: e.status,

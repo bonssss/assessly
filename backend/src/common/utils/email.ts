@@ -1,5 +1,8 @@
 import nodemailer from "nodemailer";
 import { config } from "../../config/env.js";
+import { escapeHtml } from "./html.js";
+
+const SMTP_TIMEOUT_MS = 10_000;
 
 // Initialize singleton transporter
 const transporter = nodemailer.createTransport({
@@ -10,6 +13,10 @@ const transporter = nodemailer.createTransport({
     user: config.emailUser,
     pass: config.emailPass,
   },
+  // A mail server that does not answer must not hold up the request for minutes
+  connectionTimeout: SMTP_TIMEOUT_MS,
+  greetingTimeout: SMTP_TIMEOUT_MS,
+  socketTimeout: SMTP_TIMEOUT_MS,
 });
 
 export interface SendEmailOptions {
@@ -82,7 +89,7 @@ export async function sendPasswordResetEmail(
             <td style="padding: 36px 32px;">
               <h2 style="color: #0f172a; margin: 0 0 16px 0; font-size: 20px; font-weight: 700;">Password Reset Request</h2>
               <p style="color: #475569; font-size: 14px; line-height: 1.6; margin: 0 0 16px 0;">
-                Hello <strong>${recipientName || "Candidate"}</strong>,
+                Hello <strong>${escapeHtml(recipientName || "Candidate")}</strong>,
               </p>
               <p style="color: #475569; font-size: 14px; line-height: 1.6; margin: 0 0 24px 0;">
                 We received a request to reset the password for your Assessly account. Click the button below to choose a new password:
@@ -138,4 +145,45 @@ export async function sendPasswordResetEmail(
   };
 
   return sendEmail(emailPayload);
+}
+
+export type PaymentDecision =
+  | { approved: true; packageName: string; unlocks: string; expiresAt: Date | null }
+  | { approved: false; packageName: string; reason: string };
+
+/**
+ * Tells a student whether their payment was approved. Never throws: the decision is already saved.
+ */
+export async function sendPaymentDecisionEmail(
+  student: { email: string; fullName: string },
+  decision: PaymentDecision
+): Promise<boolean> {
+  const subject = decision.approved
+    ? "Your Assessly payment was approved"
+    : "Your Assessly payment was not approved";
+  const lines = decision.approved
+    ? [
+        `Your payment for ${decision.packageName} was approved.`,
+        `It unlocks: ${decision.unlocks}.`,
+        decision.expiresAt
+          ? `Your access ends on ${decision.expiresAt.toISOString().slice(0, 10)}.`
+          : "Your access has no end date.",
+      ]
+    : [
+        `Your payment for ${decision.packageName} was not approved.`,
+        `Reason: ${decision.reason}`,
+        "You can submit a new receipt from the payments page.",
+      ];
+  const link = `${config.clientUrl}/${decision.approved ? "dashboard" : "payments"}`;
+  const paragraphs = [`Hello ${student.fullName},`, ...lines];
+
+  return sendEmail({
+    to: student.email,
+    subject,
+    text: [...paragraphs, link].join("\n\n"),
+    html: `<div style="font-family: Arial, sans-serif; font-size: 14px; line-height: 1.6; color: #1e293b;">
+${paragraphs.map((line) => `<p>${escapeHtml(line)}</p>`).join("\n")}
+<p><a href="${link}">Open Assessly</a></p>
+</div>`,
+  });
 }

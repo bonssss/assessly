@@ -1,6 +1,7 @@
 import prisma from "../../prisma.js";
 import {
   BadRequestError,
+  ConflictError,
   NotFoundError,
   ForbiddenError,
 } from "../../common/errors/app-error.js";
@@ -55,6 +56,20 @@ export class PracticeSessionService {
 
       if (!enrollment || enrollment.status !== "ACTIVE") {
         throw new ForbiddenError("You are not enrolled in this department");
+      }
+    }
+
+    // Practice reveals the answer, so it must not work for a question in an exam being taken (AC-09)
+    if (!isAdmin) {
+      const inRunningExam = await prisma.studentAnswer.findFirst({
+        where: {
+          questionId,
+          attempt: { userId, status: "IN_PROGRESS", deadlineAt: { gt: new Date() } },
+        },
+        select: { id: true },
+      });
+      if (inRunningExam) {
+        throw new ConflictError("This question is part of an exam you are taking. Finish the exam first.");
       }
     }
 
