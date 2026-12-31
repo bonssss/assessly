@@ -406,7 +406,7 @@ model PlatformSetting {
 model PasswordResetToken {
   id        String   @id @default(uuid())
   userId    String   @map("user_id")
-  token     String   @unique
+  token     String   @unique // SHA-256 hash; the token itself is only ever emailed
   expiresAt DateTime @map("expires_at")
   used      Boolean  @default(false)
   createdAt DateTime @default(now()) @map("created_at")

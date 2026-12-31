@@ -73,7 +73,7 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
   - **Forgot Password**: Generates a 32-byte cryptographically secure pseudorandom token (`crypto.randomBytes(32).toString('hex')`).
   - **Hash-at-Rest**: The database stores a SHA-256 hash (`crypto.createHash('sha256').update(rawToken).digest('hex')`) in the `PasswordResetToken` table to protect tokens even in the event of database dumps.
   - **Email Delivery**: The unhashed token is sent to the student's email via live SMTP (`nodemailer`), directing to `${CLIENT_URL}/reset-password?token=...`.
-  - **Token Invalidation**: Reset tokens expire after 1 hour and are atomically marked `usedAt` upon consumption.
+  - **Token Invalidation**: Reset tokens expire after 1 hour and are atomically marked `used` upon consumption.
   - **Change Password**: Authenticated users can update their password provided their `currentPassword` verifies against bcrypt.
   - **Session Invalidation**: Each token carries a keyed fingerprint of the password hash, so changing or resetting a password ends every existing session. `change-password` returns a new `token` that keeps the current device logged in.
 
@@ -197,8 +197,8 @@ erDiagram
 The platform is containerized using multi-stage Alpine Linux containers orchestrated via Docker Compose:
 
 ### 4.1 Backend Container (`backend/Dockerfile`)
-- **Stage 1 (Builder)**: `node:20-alpine` with `openssl`. Runs `npm ci`, generates Prisma client query engines, compiles TypeScript via `tsc`, and executes `npm prune --omit=dev`.
-- **Stage 2 (Runner)**: Minimal `node:20-alpine` production image. Runs under unprivileged `node` user on port `3000`. Mounts `/app/uploads` volume for receipt and file persistence.
+- **Stage 1 (Builder)**: `node:22-alpine` with `openssl`. Runs `npm ci`, generates Prisma client query engines, compiles TypeScript via `tsc`, and executes `npm prune --omit=dev`.
+- **Stage 2 (Runner)**: Minimal `node:22-alpine` production image. Runs under unprivileged `node` user on port `3000`. Mounts `/app/uploads` volume for receipt and file persistence.
 - **Healthcheck**: Regular HTTP probe to `/api/v1/health` verifying database pool connectivity.
 
 ### 4.2 Frontend Container (`frontend/Dockerfile`)
