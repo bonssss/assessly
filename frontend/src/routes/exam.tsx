@@ -35,10 +35,18 @@ function ExamRunner() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [endsAt, setEndsAt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<any>(null);
 
-  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const submitRef = useRef<() => void>(() => {});
+
+  const beginAttempt = (attempt: any) => {
+    const seconds = attempt.remainingSeconds ?? attempt.durationMinutes * 60;
+    setExamData(attempt);
+    setRemainingSeconds(seconds);
+    setEndsAt(Date.now() + seconds * 1000);
+  };
 
   useEffect(() => {
     async function initExam() {
@@ -56,8 +64,7 @@ function ExamRunner() {
 
       try {
         const attempt = await api.exams.start(activeExamId);
-        setExamData(attempt);
-        setRemainingSeconds(attempt.remainingSeconds || attempt.durationMinutes * 60);
+        beginAttempt(attempt);
 
         if (attempt.attemptId && typeof window !== "undefined") {
           try {
@@ -118,25 +125,27 @@ function ExamRunner() {
     }
   };
 
+  // Keep the latest handler so the timer submits current answers, not those from exam load
   useEffect(() => {
-    if (!examData || result) return;
+    submitRef.current = handleSubmit;
+  });
 
-    timerRef.current = setInterval(() => {
-      setRemainingSeconds((prev) => {
-        if (prev <= 1) {
-          clearInterval(timerRef.current!);
-          toast.warning("Time expired! Submitting your answers now...");
-          handleSubmit();
-          return 0;
-        }
-        return prev - 1;
-      });
+  useEffect(() => {
+    if (!examData || result || loading) return;
+
+    // Count down to a fixed end time: browsers slow down intervals in background tabs
+    const timer = setInterval(() => {
+      const secondsLeft = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setRemainingSeconds(secondsLeft);
+      if (secondsLeft === 0) {
+        clearInterval(timer);
+        toast.warning("Time expired! Submitting your answers now...");
+        submitRef.current();
+      }
     }, 1000);
 
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [examData, result]);
+    return () => clearInterval(timer);
+  }, [examData, result, loading, endsAt]);
 
   useEffect(() => {
     if (!examData?.attemptId || result || typeof window === "undefined") return;
@@ -163,15 +172,14 @@ function ExamRunner() {
   const handleRetake = async () => {
     if (!examData) return;
     setLoading(true);
-    setResult(null);
-    setCurrentIndex(0);
-    setAnswers({});
-    setFlags({});
     try {
       const activeExamId = examId || examData.examId;
       const attempt = await api.exams.start(activeExamId);
-      setExamData(attempt);
-      setRemainingSeconds(attempt.remainingSeconds || attempt.durationMinutes * 60);
+      setResult(null);
+      setCurrentIndex(0);
+      setAnswers({});
+      setFlags({});
+      beginAttempt(attempt);
       toast.success("New exam session started with fresh random questions!");
     } catch (err: any) {
       toast.error(err.message || "Failed to retake exam");

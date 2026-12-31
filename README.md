@@ -30,7 +30,7 @@ assessly/
 │   │   ├── common/              # Middlewares, storage adapters, utils, errors
 │   │   └── modules/             # Auth, Depts, Questions, Exams, Payments, Resources, Admin
 │   ├── tests/
-│   │   └── unit/                # 16 test suites (53/53 unit tests passing)
+│   │   └── unit/                # 18 test suites (60/60 tests passing)
 │   └── uploads/                 # Local disk storage for receipts and study materials
 ├── frontend/                    # TanStack Start / React 19 Client UI
 │   ├── Dockerfile               # Containerized web interface
@@ -88,7 +88,8 @@ Ensure your `DATABASE_URL` is configured for your Supabase pooler:
 PORT=3000
 NODE_ENV=development
 CORS_ORIGIN=*
-JWT_SECRET=super_secret_jwt_key_change_in_production
+JWT_SECRET=<output of: openssl rand -base64 32>
+SEED_ADMIN_PASSWORD=<your private admin password, min 12 characters>
 DATABASE_URL="postgresql://postgres.[PROJECT-REF]:[PASSWORD]@aws-0-[REGION].pooler.supabase.com:5432/postgres?sslmode=require&connect_timeout=30&pool_timeout=30"
 FREE_TRIAL_QUOTA=5
 STORAGE_DRIVER=local
@@ -109,27 +110,24 @@ The API is now running at `http://localhost:3000/api/v1`!
 
 ---
 
-## 🛡️ Default Super Admin Account
+## 🛡️ Super Admin Account
 
-Running `npm run db:seed` or `npm run admin:create` provisions the default administrator:
-- **Email**: `admin@assessly.com`
-- **Password**: `AdminPassword@123`
-- **Role**: `SUPER_ADMIN`
+There is no default password. `npm run db:seed` creates the first `SUPER_ADMIN` from `SEED_ADMIN_EMAIL` (default `admin@assessly.com`) and `SEED_ADMIN_PASSWORD`, and skips this step if no valid password is set.
 
 To create additional administrators via CLI:
 ```bash
-npm run admin:create custom.admin@assessly.com MyPass@123 "Custom Admin" ADMIN
+npm run admin:create custom.admin@assessly.com "<private password>" "Custom Admin" ADMIN
 ```
 
 ---
 
 ## 🧪 Testing & Verification
 
-Run the automated test suite (16 suites, 53 tests):
+Run the automated test suite (18 suites, 60 tests):
 ```bash
 npm test
 ```
-All 53 unit tests pass with 0 failures, covering:
+All 60 tests pass with 0 failures, covering:
 - Admin schema validation, self-protection guards, and department analytics computation
 - Password hashing, password reset tokens, and JWT authentication lifecycle
 - Timed exam deadline computation, graceful grace period, and duplicate submission locks

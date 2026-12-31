@@ -42,7 +42,10 @@ function Payments() {
       const [pkgs, instrs, myPayments] = await Promise.all([
         api.payments.getPackages().catch(() => []),
         api.payments.getInstructions().catch(() => []),
-        api.payments.listMyPayments().catch(() => []),
+        api.payments.listMyPayments().catch(() => {
+          toast.error("Could not load your payment history.");
+          return [];
+        }),
       ]);
 
       setPackages(pkgs);
@@ -334,7 +337,7 @@ function Payments() {
                     <td className={td}>{new Date(p.createdAt).toLocaleDateString()}</td>
                     <td className={td}>{p.package?.name || "Pass"}</td>
                     <td className={td}>
-                      {Number(p.amount).toLocaleString()} {p.currency}
+                      {Number(p.amount).toLocaleString()} {p.package?.currency ?? "ETB"}
                     </td>
                     <td className={td}>{p.paymentMethod}</td>
                     <td className={`${td} font-mono text-xs`}>{p.transactionReference}</td>

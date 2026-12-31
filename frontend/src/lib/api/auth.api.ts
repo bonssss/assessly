@@ -43,8 +43,8 @@ export const authApi = {
     authStorage.clear();
   },
 
-  async forgotPassword(email: string): Promise<{ message: string; resetToken?: string }> {
-    return request<{ message: string; resetToken?: string }>("/auth/forgot-password", {
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    return request<{ message: string }>("/auth/forgot-password", {
       method: "POST",
       body: JSON.stringify({ email }),
     });

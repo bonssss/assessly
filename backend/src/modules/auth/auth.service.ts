@@ -280,15 +280,11 @@ export class AuthService {
       },
     });
 
-    console.log(`[AUTH] Password reset requested for ${user.email}. Token: ${token}`);
-
     // Dispatch branded password reset email via SMTP (FR-AUTH)
     await sendPasswordResetEmail(user.email, user.fullName, token);
 
-    return {
-      ...genericResponse,
-      resetToken: token, // Exposed for development & direct testing
-    };
+    // The token is only ever delivered by email, never in the response or logs
+    return genericResponse;
   }
 
   /**

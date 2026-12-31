@@ -35,7 +35,7 @@ function AdminDashboardComponent() {
     try {
       const [overviewData, pendingRes, deptReports] = await Promise.all([
         api.admin.getOverviewKPIs().catch(() => null),
-        api.payments.listPendingPayments({ limit: 5 }).catch(() => ({ payments: [] })),
+        api.payments.listPendingPayments().catch(() => []),
         api.admin.getDepartmentReports().catch(() => []),
       ]);
 
@@ -46,7 +46,7 @@ function AdminDashboardComponent() {
         setPaymentBreakdown(overviewData.kpis?.monetization?.paymentBreakdown || []);
       }
       setDepartmentReports(deptReports || []);
-      setPendingPayments(pendingRes?.payments || []);
+      setPendingPayments(pendingRes.slice(0, 5));
     } catch (err: any) {
       toast.error(err.message || "Failed to load admin overview");
     } finally {
@@ -76,7 +76,8 @@ function AdminDashboardComponent() {
   };
 
   const handleReject = async (paymentId: string) => {
-    const reason = prompt("Enter rejection reason for the student:") || "Receipt illegible";
+    const reason = prompt("Enter rejection reason for the student:", "Receipt illegible");
+    if (reason === null) return; // Cancelled
     try {
       await api.payments.reject(paymentId, reason);
       toast.success("Payment rejected.");

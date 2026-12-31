@@ -1,9 +1,9 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AuthCard, Field } from "@/components/AuthCard";
 import { api } from "@/lib/api";
-import { Mail, CheckCircle2, ArrowRight, ArrowLeft, KeyRound } from "lucide-react";
+import { Mail, CheckCircle2, ArrowLeft } from "lucide-react";
 
 export const Route = createFileRoute("/forgot-password")({
   head: () => ({
@@ -17,11 +17,9 @@ export const Route = createFileRoute("/forgot-password")({
 });
 
 function ForgotPasswordComponent() {
-  const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [devToken, setDevToken] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,11 +27,8 @@ function ForgotPasswordComponent() {
 
     setLoading(true);
     try {
-      const res = await api.auth.forgotPassword(email);
+      await api.auth.forgotPassword(email);
       setSubmitted(true);
-      if (res?.resetToken) {
-        setDevToken(res.resetToken);
-      }
       toast.success("Password reset instructions dispatched!");
     } catch (err: any) {
       toast.error(err.message || "Failed to process request. Please try again.");
@@ -75,33 +70,10 @@ function ForgotPasswordComponent() {
             </p>
           </div>
 
-          {devToken && (
-            <div className="mt-4 p-3.5 rounded-2xl bg-amber-50/80 border border-amber-200/80 text-left space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
-                <KeyRound className="size-3.5 text-amber-600" />
-                <span>Development / Testing Access</span>
-              </div>
-              <p className="text-[11px] text-amber-700">
-                A valid 1-hour reset token was generated. You can proceed directly:
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate({ to: `/reset-password?token=${devToken}` })}
-                className="w-full mt-1.5 flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer shadow-sm transition-all"
-              >
-                <span>Continue to Set New Password</span>
-                <ArrowRight className="size-3.5" />
-              </button>
-            </div>
-          )}
-
           <div className="pt-2">
             <button
               type="button"
-              onClick={() => {
-                setSubmitted(false);
-                setDevToken(null);
-              }}
+              onClick={() => setSubmitted(false)}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors"
             >
               <ArrowLeft className="size-3.5" />

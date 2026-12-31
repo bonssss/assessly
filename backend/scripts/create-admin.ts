@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { getAdminPasswordProblem } from "../src/config/insecure-defaults.js";
 
 const prisma = new PrismaClient();
 
@@ -7,12 +8,19 @@ async function createAdmin() {
   const args = process.argv.slice(2);
 
   const email = args[0] || "admin@assessly.com";
-  const password = args[1] || "AdminPassword@123";
+  const password = args[1];
   const fullName = args[2] || "System Administrator";
   const role = (args[3] || "SUPER_ADMIN").toUpperCase() as "ADMIN" | "SUPER_ADMIN";
 
   if (!["ADMIN", "SUPER_ADMIN"].includes(role)) {
     console.error("❌ Invalid role. Role must be either ADMIN or SUPER_ADMIN.");
+    process.exit(1);
+  }
+
+  const passwordProblem = getAdminPasswordProblem(password);
+  if (!password || passwordProblem) {
+    console.error(`❌ Invalid password: ${passwordProblem}.`);
+    console.error('   Usage: npm run admin:create <email> <password> "<full name>" <ADMIN|SUPER_ADMIN>');
     process.exit(1);
   }
 
@@ -43,9 +51,6 @@ async function createAdmin() {
   console.log("✅ Admin user ready!");
   console.log(`   User ID: ${user.id}`);
   console.log(`   Role:    ${user.role}`);
-  console.log(`   Login credentials:`);
-  console.log(`     Email:    ${email}`);
-  console.log(`     Password: ${password}`);
 }
 
 createAdmin()

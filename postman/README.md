@@ -59,5 +59,5 @@ The collection features built-in test scripts that automatically capture and pro
 ## 🧪 Testing Credentials
 
 Default pre-seeded accounts:
-- **Super Admin**: `admin@assessly.com` / `AdminPassword@123`
+- **Super Admin**: the email and password you set in `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`
 - **Student**: Register via `POST /api/v1/auth/register` or use existing account
