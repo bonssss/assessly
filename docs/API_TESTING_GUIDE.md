@@ -248,6 +248,7 @@ Submit answers to questions 1 through 5:
 - **Header**: `Authorization: Bearer {{authToken}}`
 - **Body** (`multipart/form-data`):
   - `packageId`: `{{packageId}}`
+  - `departmentId`: `{{departmentId}}` (required unless the package scope is `ALL_DEPARTMENTS`; must be a department the student is enrolled in)
   - `channel`: `TELEBIRR`
   - `transactionRef`: `FTX-1029384756`
   - `receipt`: [Select image or PDF file]

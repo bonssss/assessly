@@ -117,6 +117,7 @@ model Department {
   questions    Question[]
   exams        Exam[]
   resources    Resource[]
+  payments     Payment[]
   entitlements Entitlement[]
 
   @@map("departments")
@@ -308,6 +309,7 @@ model Payment {
   id             String        @id @default(uuid())
   userId         String        @map("user_id")
   packageId      String        @map("package_id")
+  departmentId   String?       @map("department_id") // Chosen by the student; null for all-department packages
   amount         Decimal       @db.Decimal(10, 2)
   channel        String        // Telebirr, CBE, Awash Bank, etc.
   transactionRef String        @map("transaction_ref")
@@ -321,11 +323,13 @@ model Payment {
 
   user         User          @relation("StudentPayments", fields: [userId], references: [id], onDelete: Cascade)
   package      Package       @relation(fields: [packageId], references: [id])
+  department   Department?   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   reviewedBy   User?         @relation("AdminReviewedPayments", fields: [reviewedById], references: [id])
   entitlements Entitlement[]
 
   @@index([userId])
   @@index([packageId])
+  @@index([departmentId])
   @@index([reviewedById])
   @@index([status, createdAt])
   @@index([transactionRef])

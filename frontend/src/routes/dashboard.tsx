@@ -91,10 +91,10 @@ function Dashboard() {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
           {
-            label: "Free Questions Used",
+            label: "Free Credits Used",
             value: `${used}/${limit}`,
             hint:
-              used >= limit ? "Trial quota reached" : `${limit - used} free questions remaining`,
+              used >= limit ? "Trial quota reached" : `${limit - used} free credits remaining`,
             icon: ListChecks,
           },
           {

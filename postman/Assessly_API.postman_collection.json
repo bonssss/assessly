@@ -1214,6 +1214,11 @@
                   "type": "text"
                 },
                 {
+                  "key": "departmentId",
+                  "value": "{{departmentId}}",
+                  "type": "text"
+                },
+                {
                   "key": "channel",
                   "value": "TELEBIRR",
                   "type": "text"

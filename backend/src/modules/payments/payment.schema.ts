@@ -3,6 +3,11 @@ import { z } from "zod";
 export const submitPaymentSchema = z
   .object({
     packageId: z.string().uuid("Invalid package identifier"),
+    // Forms send an empty string when nothing is chosen
+    departmentId: z.preprocess(
+      (value) => (value === "" ? undefined : value),
+      z.string().uuid("Invalid department identifier").optional()
+    ),
     channel: z.string().trim().optional(),
     paymentMethod: z.string().trim().optional(),
     transactionRef: z.string().trim().optional(),
@@ -28,6 +33,7 @@ export const submitPaymentSchema = z
   })
   .transform((data) => ({
     packageId: data.packageId,
+    departmentId: data.departmentId,
     channel: (data.channel || data.paymentMethod)!,
     transactionRef: (data.transactionRef || data.transactionReference)!,
   }));

@@ -13,6 +13,10 @@ import type {
 } from "./payment.schema.js";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const departmentSelect = { select: { id: true, name: true, code: true } };
+
+/** Only an explicit all-department package may unlock everything. */
+const coversAllDepartments = (pkg: { scope: string }) => pkg.scope === "ALL_DEPARTMENTS";
 
 export class PaymentService {
   /**
@@ -76,6 +80,10 @@ export class PaymentService {
       throw new NotFoundError("Selected package is not available");
     }
 
+    const departmentId = coversAllDepartments(pkg)
+      ? null
+      : await this.requireEnrolledDepartment(userId, data.departmentId);
+
     // Check for duplicate pending or approved transactions
     const existing = await prisma.payment.findFirst({
       where: {
@@ -99,6 +107,7 @@ export class PaymentService {
       data: {
         userId,
         packageId,
+        departmentId,
         amount: pkg.price,
         channel,
         transactionRef,
@@ -109,6 +118,7 @@ export class PaymentService {
         package: {
           select: { id: true, name: true, price: true, currency: true },
         },
+        department: departmentSelect,
       },
     });
 
@@ -116,6 +126,20 @@ export class PaymentService {
       payment,
       receiptPreviewUrl: stored.url,
     };
+  }
+
+  private async requireEnrolledDepartment(userId: string, departmentId?: string) {
+    if (!departmentId) {
+      throw new BadRequestError("Choose the department this pass is for");
+    }
+    const enrollment = await prisma.userDepartment.findUnique({
+      where: { userId_departmentId: { userId, departmentId } },
+      include: { department: { select: { status: true } } },
+    });
+    if (enrollment?.status !== "ACTIVE" || enrollment.department.status !== "ACTIVE") {
+      throw new BadRequestError("You can only buy a pass for a department you are enrolled in");
+    }
+    return departmentId;
   }
 
   /**
@@ -153,8 +177,9 @@ export class PaymentService {
       where: { userId },
       include: {
         package: {
-          select: { id: true, name: true, price: true, currency: true },
+          select: { id: true, name: true, price: true, currency: true, scope: true },
         },
+        department: departmentSelect,
       },
       orderBy: { createdAt: "desc" },
     });
@@ -182,8 +207,9 @@ export class PaymentService {
           select: { id: true, fullName: true, email: true },
         },
         package: {
-          select: { id: true, name: true, price: true, currency: true },
+          select: { id: true, name: true, price: true, currency: true, scope: true },
         },
+        department: departmentSelect,
         reviewedBy: {
           select: { id: true, fullName: true },
         },
@@ -213,6 +239,14 @@ export class PaymentService {
 
     const now = new Date();
     const pkg = payment.package;
+    const departmentId = coversAllDepartments(pkg) ? null : payment.departmentId;
+
+    // Submitted before students chose a department: approving would unlock every department
+    if (!departmentId && !coversAllDepartments(pkg)) {
+      throw new ConflictError(
+        "This payment has no department. Reject it with a note asking the student to resubmit and choose one."
+      );
+    }
 
     // Calculate entitlement expiration date
     let expiresAt: Date | null = null;
@@ -237,6 +271,7 @@ export class PaymentService {
         data: {
           userId: payment.userId,
           packageId: pkg.id,
+          departmentId,
           startsAt: now,
           expiresAt,
           remainingCredits: pkg.questionLimit ?? null,
@@ -255,6 +290,7 @@ export class PaymentService {
           metadata: {
             studentId: payment.userId,
             packageId: pkg.id,
+            departmentId,
             amount: payment.amount.toString(),
             decisionNote,
           },

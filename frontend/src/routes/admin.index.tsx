@@ -6,6 +6,8 @@ import { AdminShell } from "@/components/AdminShell";
 import { PageHeader, Section, Stat, StatusBadge, btn, td, th } from "@/components/ui-kit";
 import { AdminAnalyticsChart } from "@/components/AdminAnalyticsChart";
 import { api } from "@/lib/api";
+import type { PendingPayment } from "@/lib/api/payments.api";
+import { paymentAccess } from "@/lib/payment-access";
 import { useAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/admin/")({
@@ -29,7 +31,7 @@ function AdminDashboardComponent() {
   const [departmentReports, setDepartmentReports] = useState<any[]>([]);
   const [recentActivity, setRecentActivity] = useState<any[]>([]);
   const [paymentBreakdown, setPaymentBreakdown] = useState<any[]>([]);
-  const [pendingPayments, setPendingPayments] = useState<any[]>([]);
+  const [pendingPayments, setPendingPayments] = useState<PendingPayment[]>([]);
 
   const loadData = async () => {
     try {
@@ -167,11 +169,14 @@ function AdminDashboardComponent() {
                         <div>{p.user?.fullName}</div>
                         <div className="text-xs text-muted-foreground">{p.user?.email}</div>
                       </td>
-                      <td className={td}>{p.package?.name}</td>
                       <td className={td}>
-                        {Number(p.amount).toLocaleString()} {p.currency}
+                        {p.package?.name}
+                        <div className="text-xs text-muted-foreground">{paymentAccess(p)}</div>
                       </td>
-                      <td className={`${td} font-mono text-xs`}>{p.transactionReference}</td>
+                      <td className={td}>
+                        {Number(p.amount).toLocaleString()} {p.package?.currency ?? "ETB"}
+                      </td>
+                      <td className={`${td} font-mono text-xs`}>{p.transactionRef}</td>
                       <td className={`${td} text-right space-x-1`}>
                         <button
                           onClick={() => handleApprove(p.id)}

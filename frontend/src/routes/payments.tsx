@@ -7,6 +7,7 @@ import { StudentShell } from "@/components/StudentShell";
 import { PageHeader, Section, StatusBadge, btn, input, td, th } from "@/components/ui-kit";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
+import { paymentAccess } from "@/lib/payment-access";
 
 const COPY_FEEDBACK_DELAY_MS = 2500;
 
@@ -32,6 +33,9 @@ function Payments() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
+  const [departments, setDepartments] = useState<Array<{ id: string; name: string }>>([]);
+  const [departmentId, setDepartmentId] = useState("");
+
   const [paymentMethod, setPaymentMethod] = useState("TELEBIRR");
   const [transactionRef, setTransactionRef] = useState("");
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
@@ -39,14 +43,21 @@ function Payments() {
 
   const loadData = async () => {
     try {
-      const [pkgs, instrs, myPayments] = await Promise.all([
+      const [pkgs, instrs, myPayments, me] = await Promise.all([
         api.payments.getPackages().catch(() => []),
         api.payments.getInstructions().catch(() => []),
         api.payments.listMyPayments().catch(() => {
           toast.error("Could not load your payment history.");
           return [];
         }),
+        api.auth.getMe().catch(() => null),
       ]);
+
+      const enrolled = (me?.enrollments ?? [])
+        .filter((e) => e.status === "ACTIVE" && e.department.status === "ACTIVE")
+        .map((e) => e.department);
+      setDepartments(enrolled);
+      if (enrolled.length === 1) setDepartmentId(enrolled[0]!.id);
 
       setPackages(pkgs);
       if (pkgs.length > 0 && !selectedPackageId) {
@@ -72,6 +83,7 @@ function Payments() {
 
   const selectedPkg = packages.find((p) => p.id === selectedPackageId) || packages[0];
   const activeInstruction = instructions.find((i) => i.method === paymentMethod) || instructions[0];
+  const needsDepartment = !!selectedPkg && selectedPkg.scope !== "ALL_DEPARTMENTS";
 
   const handleCopy = (text: string, id: string, label: string) => {
     // Strip parenthetical text for clean account number copy
@@ -94,9 +106,15 @@ function Payments() {
       return;
     }
 
+    if (needsDepartment && !departmentId) {
+      toast.error("Please choose the department this pass is for.");
+      return;
+    }
+
     setSubmitting(true);
     const formData = new FormData();
     formData.append("packageId", selectedPackageId);
+    if (needsDepartment) formData.append("departmentId", departmentId);
     formData.append("channel", paymentMethod);
     formData.append("paymentMethod", paymentMethod);
     formData.append("transactionRef", transactionRef);
@@ -127,7 +145,7 @@ function Payments() {
         <Info className="mt-0.5 size-5 shrink-0 text-brand" />
         <span>
           Payments are verified manually by administrators.{" "}
-          <strong>Full departmental access is automatically activated once approved</strong>,
+          <strong>Access to what you paid for is activated once approved</strong>,
           typically within 2 to 12 hours.
         </span>
       </div>
@@ -255,6 +273,24 @@ function Payments() {
               </div>
             )}
 
+            {needsDepartment && (
+              <Field label="Department This Pass Unlocks">
+                <select
+                  required
+                  value={departmentId}
+                  onChange={(e) => setDepartmentId(e.target.value)}
+                  className={input}
+                >
+                  <option value="">Choose a department</option>
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+
             <Field label="Payment Method Used">
               <select
                 value={paymentMethod}
@@ -335,7 +371,10 @@ function Payments() {
                 {history.map((p) => (
                   <tr key={p.id}>
                     <td className={td}>{new Date(p.createdAt).toLocaleDateString()}</td>
-                    <td className={td}>{p.package?.name || "Pass"}</td>
+                    <td className={td}>
+                      {p.package?.name || "Pass"}
+                      <div className="text-xs text-muted-foreground">{paymentAccess(p)}</div>
+                    </td>
                     <td className={td}>
                       {Number(p.amount).toLocaleString()} {p.package?.currency ?? "ETB"}
                     </td>

@@ -42,7 +42,7 @@ function ExamsComponent() {
     <StudentShell>
       <PageHeader
         title="Timed Examinations"
-        description="Official department exit exams and timed quizzes with automated grading."
+        description="Official department exit exams and timed quizzes with automated grading. Without an active pass, each new exam uses 1 free trial credit."
       />
       <Section title="Available Exams">
         <div className="overflow-x-auto">

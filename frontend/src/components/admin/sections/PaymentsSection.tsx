@@ -5,6 +5,7 @@ import { DataTable } from "../DataTable";
 import { Modal } from "../Modal";
 import { PageHeader, StatusBadge, btn } from "@/components/ui-kit";
 import { api } from "@/lib/api";
+import { paymentAccess } from "@/lib/payment-access";
 
 export function PaymentsSection() {
   const [payments, setPayments] = useState<any[]>([]);
@@ -102,6 +103,10 @@ export function PaymentsSection() {
           {
             h: "Package",
             r: (r) => <span className="text-xs">{r.package?.name ?? "Access Plan"}</span>,
+          },
+          {
+            h: "Unlocks",
+            r: (r) => <span className="text-xs">{paymentAccess(r)}</span>,
           },
           {
             h: "Amount",
