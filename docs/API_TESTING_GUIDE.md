@@ -207,6 +207,7 @@ Author an official exit mock exam.
     "newPassword": "NewSecurePassword456!"
   }
   ```
+- **Expected Response** (`200 OK`): includes a new `token`. The old one stops working, so store the new one in `{{authToken}}`.
 
 ---
 

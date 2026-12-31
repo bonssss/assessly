@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, type ReactNode } from "react";
+import { toast } from "sonner";
 import { api, authStorage, type ApiUser } from "./api";
+import { SESSION_ENDED_EVENT } from "./api/client";
 
 interface AuthContextType {
   user: ApiUser | null;
@@ -36,21 +38,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const data = await api.auth.getMe();
-      if (data?.user) {
-        setUser(data.user);
-        setToken(currentToken);
-      }
-    } catch {
-      authStorage.clear();
-      setUser(null);
-      setToken(null);
+      setUser(data.user);
+      setToken(currentToken);
+    } catch (err) {
+      // A rejected login (401) is handled by the listener below, and a 403 means the account is
+      // suspended. Anything else, such as a lost connection, says nothing about the login.
+      if ((err as { status?: number }).status === 403) logout();
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
+    const onSessionEnded = () => {
+      setUser(null);
+      setToken(null);
+      toast.error("Your session has ended. Please log in again.", { id: "session-ended" });
+    };
+    window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
     refreshMe();
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
   }, []);
 
   const login = async (email: string, password: string): Promise<ApiUser> => {

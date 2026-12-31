@@ -30,7 +30,7 @@ assessly/
 │   │   ├── common/              # Middlewares, storage adapters, utils, errors
 │   │   └── modules/             # Auth, Depts, Questions, Exams, Payments, Resources, Admin
 │   ├── tests/
-│   │   └── unit/                # 22 test suites (82/82 tests passing)
+│   │   └── unit/                # 23 test suites (86/86 tests passing)
 │   └── uploads/                 # Local disk storage for receipts and study materials
 ├── frontend/                    # TanStack Start / React 19 Client UI
 │   ├── Dockerfile               # Containerized web interface
@@ -123,11 +123,11 @@ npm run admin:create custom.admin@assessly.com "<private password>" "Custom Admi
 
 ## 🧪 Testing & Verification
 
-Run the automated test suite (22 suites, 82 tests):
+Run the automated test suite (23 suites, 86 tests):
 ```bash
 npm test
 ```
-All 82 tests pass with 0 failures, covering:
+All 86 tests pass with 0 failures, covering:
 - Admin schema validation, self-protection guards, and department analytics computation
 - Password hashing, password reset tokens, and JWT authentication lifecycle
 - Timed exam deadline computation, graceful grace period, and duplicate submission locks

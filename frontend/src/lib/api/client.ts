@@ -1,6 +1,5 @@
 // Centralized API Client & Storage Primitives for Assessly Platform
-export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:3000/api/v1";
+export const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api/v1";
 
 export interface ApiUser {
   id: string;
@@ -48,6 +47,16 @@ export const authStorage = {
   },
 };
 
+/** Sent when the server no longer accepts this browser's login. */
+export const SESSION_ENDED_EVENT = "assessly:session-ended";
+
+/** Only for the token still in use: a late reply to an older one must not end a new session. */
+function endSession(rejectedToken: string) {
+  if (authStorage.getToken() !== rejectedToken) return;
+  authStorage.clear();
+  window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+}
+
 // Generic Request Wrapper
 export async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const token = authStorage.getToken();
@@ -72,6 +81,7 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
   const json = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    if (response.status === 401 && token) endSession(token);
     const error: any = new Error(json.message || "An error occurred with the API");
     error.status = response.status;
     error.code = json.code;
@@ -81,4 +91,3 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
 
   return (json.data !== undefined ? json.data : json) as T;
 }
-

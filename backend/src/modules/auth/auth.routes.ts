@@ -22,13 +22,16 @@ import {
 
 const router = Router();
 
-// Rate limit all auth and credential endpoints against brute-force attacks
+// Every page load reads the profile, so it must not use up the strict login limit below.
+// The global limit still applies.
+router.get("/me", requireAuth, getMeHandler);
+router.patch("/me", requireAuth, validateBody(updateProfileSchema), updateProfileHandler);
+
+// Rate limit credential endpoints against brute-force attacks
 router.use(authRateLimiter);
 
 router.post("/register", validateBody(registerSchema), registerHandler);
 router.post("/login", validateBody(loginSchema), loginHandler);
-router.get("/me", requireAuth, getMeHandler);
-router.patch("/me", requireAuth, validateBody(updateProfileSchema), updateProfileHandler);
 
 // Password recovery & credential management
 router.post("/forgot-password", validateBody(forgotPasswordSchema), forgotPasswordHandler);

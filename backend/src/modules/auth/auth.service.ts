@@ -2,7 +2,7 @@ import crypto from "crypto";
 import prisma from "../../prisma.js";
 import { config } from "../../config/env.js";
 import { hashPassword, comparePassword } from "../../common/utils/password.js";
-import { signToken } from "../../common/utils/jwt.js";
+import { createSessionToken } from "../../common/utils/session-token.js";
 import { sendPasswordResetEmail } from "../../common/utils/email.js";
 import {
   BadRequestError,
@@ -84,11 +84,7 @@ export class AuthService {
     });
 
     // 5. Generate JWT token
-    const token = signToken({
-      userId: result.id,
-      email: result.email,
-      role: result.role as UserRole,
-    });
+    const token = createSessionToken({ ...result, role: result.role as UserRole });
 
     return {
       user: {
@@ -126,11 +122,7 @@ export class AuthService {
     }
 
     // 4. Generate JWT
-    const token = signToken({
-      userId: user.id,
-      email: user.email,
-      role: user.role as UserRole,
-    });
+    const token = createSessionToken({ ...user, role: user.role as UserRole });
 
     return {
       user: {
@@ -291,7 +283,7 @@ export class AuthService {
   }
 
   /**
-   * Reset Password with valid token
+   * Reset Password with valid token. Ends every existing session.
    */
   async resetPassword(data: ResetPasswordInput) {
     const { token, newPassword } = data;
@@ -351,7 +343,8 @@ export class AuthService {
   }
 
   /**
-   * Change Password for authenticated user
+   * Change Password for authenticated user. Ends every other session: the returned token
+   * keeps the current device logged in.
    */
   async changePassword(userId: string, data: ChangePasswordInput) {
     const { currentPassword, newPassword } = data;
@@ -393,7 +386,8 @@ export class AuthService {
     });
 
     return {
-      message: "Password has been changed successfully.",
+      message: "Password changed. Any other devices have been logged out.",
+      token: createSessionToken({ ...user, role: user.role as UserRole, passwordHash }),
     };
   }
 }

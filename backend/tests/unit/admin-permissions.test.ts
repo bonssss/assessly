@@ -27,7 +27,7 @@ let entitlements: number;
 const fakePrisma: any = {
   user: {
     findUnique: ({ where }: any) =>
-      Promise.resolve({ id: where.id, email: where.id, role: roles[where.id], status: "ACTIVE" }),
+      Promise.resolve({ id: where.id, email: where.id, role: roles[where.id], status: "ACTIVE", passwordHash: "hash" }),
     update: ({ where }: any) => {
       suspended.push(where.id);
       return Promise.resolve({ id: where.id });
@@ -66,12 +66,12 @@ describe("Admin permissions", () => {
   before(async () => {
     (globalThis as any).prisma = fakePrisma;
     const { default: app } = await import("../../src/app.js");
-    const { signToken } = await import("../../src/common/utils/jwt.js");
+    const { createSessionToken } = await import("../../src/common/utils/session-token.js");
     server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
     const { port } = server.address() as AddressInfo;
     call = async (method, path, userId, body) => {
-      const token = signToken({ userId, email: "", role: roles[userId] });
+      const token = createSessionToken({ id: userId, email: "", role: roles[userId], passwordHash: "hash" });
       const res = await fetch(`http://127.0.0.1:${port}/api/v1${path}`, {
         method,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

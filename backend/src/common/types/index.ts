@@ -11,6 +11,8 @@ export interface TokenPayload {
   userId: string;
   email: string;
   role: UserRole;
+  /** Fingerprint of the password the session was started with. */
+  pwd?: string;
 }
 
 export interface PaginationParams {

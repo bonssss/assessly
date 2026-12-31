@@ -75,6 +75,7 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
   - **Email Delivery**: The unhashed token is sent to the student's email via live SMTP (`nodemailer`), directing to `${CLIENT_URL}/reset-password?token=...`.
   - **Token Invalidation**: Reset tokens expire after 1 hour and are atomically marked `usedAt` upon consumption.
   - **Change Password**: Authenticated users can update their password provided their `currentPassword` verifies against bcrypt.
+  - **Session Invalidation**: Each token carries a keyed fingerprint of the password hash, so changing or resetting a password ends every existing session. `change-password` returns a new `token` that keeps the current device logged in.
 
 ### 2.2 Multi-Department Question Bank & Sanitization (FR-Q, AC-09)
 

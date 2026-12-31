@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import { UnauthorizedError, ForbiddenError } from "../errors/app-error.js";
 import { verifyToken } from "../utils/jwt.js";
+import { isSessionCurrent } from "../utils/session-token.js";
 import prisma from "../../prisma.js";
 import type { UserRole } from "../types/index.js";
 
@@ -31,11 +32,16 @@ export const requireAuth = async (
         role: true,
         fullName: true,
         status: true,
+        passwordHash: true,
       },
     });
 
     if (!user) {
       throw new UnauthorizedError("User account no longer exists");
+    }
+
+    if (!isSessionCurrent(decoded, user.passwordHash)) {
+      throw new UnauthorizedError("Your session has ended. Please log in again.");
     }
 
     if (user.status !== "ACTIVE") {

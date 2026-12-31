@@ -29,15 +29,24 @@ export const authApi = {
   async getMe(): Promise<{
     user: ApiUser;
     departments: any[];
-    enrollments: Array<{ status: string; department: { id: string; name: string; status: string } }>;
+    enrollments: Array<{
+      status: string;
+      department: { id: string; name: string; status: string };
+    }>;
     trialUsage: any;
     activeEntitlements: any[];
   }> {
-    const res = await request<any>("/auth/me");
-    if (res.user) {
-      authStorage.setUser(res.user);
-    }
-    return res;
+    const { id, fullName, email, role, status, enrollments, trialUsage, entitlements } =
+      await request<any>("/auth/me");
+    const user: ApiUser = { id, fullName, email, role, status };
+    authStorage.setUser(user);
+    return {
+      user,
+      departments: enrollments.map((e: any) => e.department),
+      enrollments,
+      trialUsage,
+      activeEntitlements: entitlements,
+    };
   },
 
   logout() {
@@ -51,10 +60,7 @@ export const authApi = {
     });
   },
 
-  async resetPassword(data: {
-    token: string;
-    newPassword: string;
-  }): Promise<{ message: string }> {
+  async resetPassword(data: { token: string; newPassword: string }): Promise<{ message: string }> {
     return request<{ message: string }>("/auth/reset-password", {
       method: "POST",
       body: JSON.stringify(data),
@@ -65,10 +71,12 @@ export const authApi = {
     currentPassword: string;
     newPassword: string;
   }): Promise<{ message: string }> {
-    return request<{ message: string }>("/auth/change-password", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
+    const { message, token } = await request<{ message: string; token: string }>(
+      "/auth/change-password",
+      { method: "POST", body: JSON.stringify(data) },
+    );
+    // The old token stopped working with the old password
+    authStorage.setToken(token);
+    return { message };
   },
 };
-
