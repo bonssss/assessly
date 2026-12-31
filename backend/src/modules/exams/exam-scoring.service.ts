@@ -6,6 +6,9 @@ import {
 } from "../../common/errors/app-error.js";
 import type { SubmitExamAttemptInput } from "./exam.schema.js";
 
+/** Allowance for network delay after the deadline. */
+export const SUBMISSION_GRACE_MS = 30 * 1000;
+
 export class ExamScoringService {
   /**
    * Student: Submit complete exam attempt for server-side scoring (FR-EXAM-07..09, AC-10)
@@ -57,124 +60,113 @@ export class ExamScoringService {
 
     // Server-Side Timer Enforcement with 30-second grace buffer for network latency (FR-EXAM-08)
     if (attempt.deadlineAt) {
-      const gracePeriodMs = 30 * 1000;
-      if (now.getTime() > new Date(attempt.deadlineAt).getTime() + gracePeriodMs) {
+      if (now.getTime() > new Date(attempt.deadlineAt).getTime() + SUBMISSION_GRACE_MS) {
         isTimedOut = true;
       }
     }
 
-    // 1. Grade the student's submission on the server using stored answer keys (FR-EXAM-07)
-    let questionsToGrade: Array<{
-      id: string;
-      marks: number;
-      body: string;
-      explanation: string | null;
-      options: any[];
-    }> = [];
-
-    const attemptAnswers = await prisma.studentAnswer.findMany({
-      where: { attemptId: attempt.id },
-      include: {
-        question: {
-          include: { options: { orderBy: { sortOrder: "asc" } } },
-        },
-      },
-    });
-
-    if (attemptAnswers.length > 0) {
-      questionsToGrade = attemptAnswers.map((a) => ({
-        id: a.question.id,
-        marks: Number(a.question.marks || 1),
-        body: a.question.body,
-        explanation: a.question.explanation,
-        options: a.question.options,
-      }));
-    } else if (exam.questions && exam.questions.length > 0) {
-      questionsToGrade = exam.questions.map((eq) => ({
-        id: eq.question.id,
-        marks: Number(eq.marks || 1),
-        body: eq.question.body,
-        explanation: eq.question.explanation,
-        options: eq.question.options,
-      }));
-    }
-
-    let totalScore = 0;
-    let maxPossibleScore = 0;
-
-    const answersToPersist: Array<{
-      attemptId: string;
-      questionId: string;
-      selectedOptionId: string | null;
-      isCorrect: boolean;
-      awardedMarks: number;
-    }> = [];
-
-    const reviewQuestions: Array<any> = [];
-
-    for (const q of questionsToGrade) {
-      const questionMarks = Number(q.marks);
-      maxPossibleScore += questionMarks;
-
-      const studentAnswer = data.answers.find((a) => a.questionId === q.id);
-      const selectedOptionId = studentAnswer?.selectedOptionId ?? null;
-
-      const correctOption = q.options.find((opt: any) => opt.isCorrect);
-      const isCorrect = Boolean(
-        selectedOptionId && correctOption && selectedOptionId === correctOption.id
-      );
-
-      const awardedMarks = isCorrect ? questionMarks : 0;
-      totalScore += awardedMarks;
-
-      answersToPersist.push({
-        attemptId: attempt.id,
-        questionId: q.id,
-        selectedOptionId,
-        isCorrect,
-        awardedMarks,
-      });
-
-      // Prepare feedback data including explanation for each question
-      reviewQuestions.push({
-        questionId: q.id,
-        body: q.body,
-        selectedOptionId,
-        correctOptionId: correctOption?.id ?? null,
-        isCorrect,
-        awardedMarks,
-        maxMarks: questionMarks,
-        explanation: q.explanation,
-        options: q.options.map((opt: any) => ({
-          id: opt.id,
-          optionText: opt.optionText,
-          isCorrect: opt.isCorrect,
-        })),
-      });
-    }
-
     const finalStatus = isTimedOut ? "TIMED_OUT" : "COMPLETED";
 
-    // 2. Persist answers & update attempt in a single database transaction (FR-EXAM-09)
-    await prisma.$transaction(async (tx) => {
-      // Clean any partial records if retrying
-      await tx.studentAnswer.deleteMany({
-        where: { attemptId: attempt.id },
-      });
+    const { totalScore, maxPossibleScore, reviewQuestions } = await prisma.$transaction(
+      async (tx) => {
+        // Claiming the attempt first keeps out simultaneous submissions, saves and the timeout sweep
+        const claimed = await tx.examAttempt.updateMany({
+          where: { id: attempt.id, status: "IN_PROGRESS" },
+          data: { status: finalStatus, submittedAt: now },
+        });
+        if (claimed.count === 0) {
+          throw new ConflictError("Exam attempt has already been submitted or completed");
+        }
 
-      await tx.studentAnswer.createMany({
-        data: answersToPersist,
-      });
+        const savedAnswers = await tx.studentAnswer.findMany({
+          where: { attemptId: attempt.id },
+          include: {
+            question: {
+              include: { options: { orderBy: { sortOrder: "asc" } } },
+            },
+          },
+        });
 
-      await tx.examAttempt.update({
-        where: { id: attempt.id },
-        data: {
-          submittedAt: now,
-          score: totalScore,
-          status: finalStatus,
-        },
-      });
-    });
+        const questionsToGrade =
+          savedAnswers.length > 0
+            ? savedAnswers.map((a) => ({
+                question: a.question,
+                marks: Number(a.question.marks || 1),
+                savedOptionId: a.selectedOptionId,
+              }))
+            : exam.questions.map((eq) => ({
+                question: eq.question,
+                marks: Number(eq.marks || 1),
+                savedOptionId: null,
+              }));
+
+        // After the deadline only answers saved in time count, not what is sent now (FR-EXAM-08)
+        const submitted = new Map(
+          (isTimedOut ? [] : data.answers).map((a) => [a.questionId, a.selectedOptionId])
+        );
+
+        // Grade on the server using stored answer keys (FR-EXAM-07)
+        let score = 0;
+        let maxScore = 0;
+        const answersToPersist: Array<{
+          attemptId: string;
+          questionId: string;
+          selectedOptionId: string | null;
+          isCorrect: boolean;
+          awardedMarks: number;
+        }> = [];
+        const review: any[] = [];
+
+        for (const { question, marks, savedOptionId } of questionsToGrade) {
+          maxScore += marks;
+
+          // A question left out of the submission keeps its saved answer; null clears it
+          const submittedOptionId = submitted.get(question.id);
+          const chosenId = submittedOptionId === undefined ? savedOptionId : submittedOptionId;
+          // Ignore options that do not belong to the question, or no longer exist
+          const selectedOptionId = question.options.some((opt) => opt.id === chosenId)
+            ? chosenId
+            : null;
+
+          const correctOption = question.options.find((opt) => opt.isCorrect);
+          const isCorrect = Boolean(correctOption && selectedOptionId === correctOption.id);
+          const awardedMarks = isCorrect ? marks : 0;
+          score += awardedMarks;
+
+          answersToPersist.push({
+            attemptId: attempt.id,
+            questionId: question.id,
+            selectedOptionId,
+            isCorrect,
+            awardedMarks,
+          });
+
+          // Prepare feedback data including explanation for each question
+          review.push({
+            questionId: question.id,
+            body: question.body,
+            selectedOptionId,
+            correctOptionId: correctOption?.id ?? null,
+            isCorrect,
+            awardedMarks,
+            maxMarks: marks,
+            explanation: question.explanation,
+            options: question.options.map((opt) => ({
+              id: opt.id,
+              optionText: opt.optionText,
+              isCorrect: opt.isCorrect,
+            })),
+          });
+        }
+
+        await tx.studentAnswer.deleteMany({ where: { attemptId: attempt.id } });
+        await tx.studentAnswer.createMany({ data: answersToPersist });
+        await tx.examAttempt.update({ where: { id: attempt.id }, data: { score } });
+
+        return { totalScore: score, maxPossibleScore: maxScore, reviewQuestions: review };
+      },
+      { timeout: 15_000 }
+    );
 
     const percentage =
       maxPossibleScore > 0
@@ -195,7 +187,7 @@ export class ExamScoringService {
       obtainedMarks: totalScore,
       totalMarks: maxPossibleScore,
       maxPossibleScore,
-      totalQuestions: questionsToGrade.length,
+      totalQuestions: reviewQuestions.length,
       correctAnswers: reviewQuestions.filter((r) => r.isCorrect).length,
       percentage,
       submittedAt: now,

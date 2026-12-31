@@ -291,7 +291,23 @@ Submit answers to questions 1 through 5:
   ```
 - **Postman Action**: Stores attempt `id` into `{{attemptId}}`.
 
-#### 9.2 Submit Exam Answers
+#### 9.2 Save Answers During the Exam
+- **Request**: `PUT {{baseUrl}}/api/v1/exams/attempts/{{attemptId}}/answers`
+- **Header**: `Authorization: Bearer {{authToken}}`
+- **Body**: only the answers that changed; `null` clears one.
+  ```json
+  {
+    "answers": [
+      {
+        "questionId": "{{questionId}}",
+        "selectedOptionId": "..."
+      }
+    ]
+  }
+  ```
+- **Expected Response** (`200 OK`): `{ "attemptId": "...", "saved": 1 }`. Returns `409` once the exam is submitted or its time is over.
+
+#### 9.3 Submit Exam Answers
 - **Request**: `POST {{baseUrl}}/api/v1/exams/attempts/{{attemptId}}/submit`
 - **Header**: `Authorization: Bearer {{authToken}}`
 - **Body**:

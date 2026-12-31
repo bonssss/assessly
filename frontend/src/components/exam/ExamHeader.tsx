@@ -1,5 +1,6 @@
 import { Clock } from "lucide-react";
 import { Logo, btn } from "@/components/ui-kit";
+import type { SaveStatus } from "@/hooks/use-answer-autosave";
 import { cn } from "@/lib/utils";
 import {
   AlertDialog,
@@ -16,6 +17,12 @@ import {
 export const formatTime = (seconds: number) =>
   `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
+const saveStatusText: Record<SaveStatus, string> = {
+  saved: "Answers saved",
+  saving: "Saving…",
+  retrying: "Not saved yet, retrying…",
+};
+
 interface ExamHeaderProps {
   examTitle: string;
   currentIndex: number;
@@ -23,6 +30,7 @@ interface ExamHeaderProps {
   remainingSeconds: number;
   answeredCount: number;
   submitting: boolean;
+  saveStatus: SaveStatus;
   onSubmit: () => void;
 }
 
@@ -33,6 +41,7 @@ export function ExamHeader({
   remainingSeconds,
   answeredCount,
   submitting,
+  saveStatus,
   onSubmit,
 }: ExamHeaderProps) {
   const isDanger = remainingSeconds < 300;
@@ -49,6 +58,17 @@ export function ExamHeader({
         </div>
 
         <div className="ml-auto flex items-center gap-4">
+          {answeredCount > 0 && (
+            <span
+              role="status"
+              className={cn(
+                "text-xs text-muted-foreground",
+                saveStatus === "retrying" && "text-destructive",
+              )}
+            >
+              {saveStatusText[saveStatus]}
+            </span>
+          )}
           <div
             className={cn(
               "flex items-center gap-1.5 font-mono text-sm font-semibold",
@@ -86,4 +106,3 @@ export function ExamHeader({
     </header>
   );
 }
-
