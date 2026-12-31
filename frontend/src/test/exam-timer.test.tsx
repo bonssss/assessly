@@ -90,3 +90,10 @@ it("submits on the first tick after the deadline when the tab was suspended", as
   await advance(1_000);
   expect(submit).toHaveBeenCalledWith("a1", [{ questionId: "q1", selectedOptionId: "o1" }]);
 });
+
+it("restores answers saved in this browser and submits them when time runs out", async () => {
+  localStorage.setItem("assessly_attempt_a1", JSON.stringify({ answers: { q1: "o2" }, flags: {} }));
+  const submit = await openExam();
+  await advance(60_000);
+  expect(submit).toHaveBeenCalledWith("a1", [{ questionId: "q1", selectedOptionId: "o2" }]);
+});

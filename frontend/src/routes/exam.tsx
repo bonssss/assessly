@@ -9,6 +9,23 @@ import { QuestionViewer } from "@/components/exam/QuestionViewer";
 import { btn } from "@/components/ui-kit";
 import { api } from "@/lib/api";
 
+type StartedAttempt = Awaited<ReturnType<typeof api.exams.start>>;
+
+interface SavedProgress {
+  answers?: Record<string, string>;
+  flags?: Record<string, boolean>;
+}
+
+/** Selections kept in this browser for an attempt that has not been submitted yet. */
+function readSavedProgress(attemptId: string): SavedProgress | null {
+  try {
+    const saved = localStorage.getItem(`assessly_attempt_${attemptId}`);
+    return saved ? JSON.parse(saved) : null;
+  } catch {
+    return null;
+  }
+}
+
 export const Route = createFileRoute("/exam")({
   validateSearch: (search: Record<string, unknown>): { examId?: string } => {
     return {
@@ -39,9 +56,9 @@ function ExamRunner() {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<any>(null);
 
-  const submitRef = useRef<() => void>(() => {});
+  const submitRef = useRef<(() => void) | null>(null);
 
-  const beginAttempt = (attempt: any) => {
+  const beginAttempt = (attempt: StartedAttempt) => {
     const seconds = attempt.remainingSeconds ?? attempt.durationMinutes * 60;
     setExamData(attempt);
     setRemainingSeconds(seconds);
@@ -66,22 +83,11 @@ function ExamRunner() {
         const attempt = await api.exams.start(activeExamId);
         beginAttempt(attempt);
 
-        if (attempt.attemptId && typeof window !== "undefined") {
-          try {
-            const saved = localStorage.getItem(`assessly_attempt_${attempt.attemptId}`);
-            if (saved) {
-              const parsed = JSON.parse(saved);
-              if (parsed.answers && Object.keys(parsed.answers).length > 0) {
-                setAnswers(parsed.answers);
-              }
-              if (parsed.flags) {
-                setFlags(parsed.flags);
-              }
-              toast.info("Restored your previous answer selections from this session.");
-            }
-          } catch {
-            // Ignore parse errors
-          }
+        const saved = readSavedProgress(attempt.attemptId);
+        if (saved) {
+          setAnswers(saved.answers ?? {});
+          setFlags(saved.flags ?? {});
+          toast.info("Restored your previous answer selections from this session.");
         }
       } catch (err: any) {
         if (err.code === "PAYWALL_REQUIRED") {
@@ -131,7 +137,7 @@ function ExamRunner() {
   });
 
   useEffect(() => {
-    if (!examData || result || loading) return;
+    if (!examData || result || loading) return undefined;
 
     // Count down to a fixed end time: browsers slow down intervals in background tabs
     const timer = setInterval(() => {
@@ -140,7 +146,7 @@ function ExamRunner() {
       if (secondsLeft === 0) {
         clearInterval(timer);
         toast.warning("Time expired! Submitting your answers now...");
-        submitRef.current();
+        submitRef.current?.();
       }
     }, 1000);
 
