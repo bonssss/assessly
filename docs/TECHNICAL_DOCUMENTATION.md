@@ -202,8 +202,9 @@ The platform is containerized using multi-stage Alpine Linux containers orchestr
 - **Healthcheck**: Regular HTTP probe to `/api/v1/health` verifying database pool connectivity.
 
 ### 4.2 Frontend Container (`frontend/Dockerfile`)
-- `node:20-alpine` container running the validated TanStack Start application on port `8080`.
-- Configured with `HOST=0.0.0.0` and `PORT=8080`.
+- **Stage 1 (Builder)**: `node:22-alpine`. Runs `npm ci` and builds TanStack Start as a standalone Node server (`NITRO_PRESET=node-server`).
+- **Stage 2 (Runner)**: Minimal `node:22-alpine` production image containing only the build output. Runs under the unprivileged `node` user on port `8080`.
+- **API address**: `VITE_API_URL` is a build argument. It is built into the pages, so changing it means rebuilding the image.
 
 ### 4.3 Orchestration (`docker-compose.yml`)
 ```yaml

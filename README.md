@@ -33,7 +33,7 @@ assessly/
 │   │   └── unit/                # 23 test suites (86/86 tests passing)
 │   └── uploads/                 # Local disk storage for receipts and study materials
 ├── frontend/                    # TanStack Start / React 19 Client UI
-│   ├── Dockerfile               # Containerized web interface
+│   ├── Dockerfile               # Production multi-stage Alpine container
 │   └── src/                     # Student exam portal, admin dashboard & payment routes
 ├── docs/                        # Comprehensive documentation
 │   ├── TECHNICAL_DOCUMENTATION.md # Architecture, database schema, security & data flows
@@ -68,6 +68,8 @@ The services will be available at:
 - **Frontend Web UI**: `http://localhost:8080`
 - **Backend API**: `http://localhost:3000/api/v1`
 - **API Health Check**: `http://localhost:3000/api/v1/health`
+
+To use a backend at another address, build the frontend with it: `VITE_API_URL=https://api.example.com/api/v1 docker compose up --build -d`.
 
 ---
 
