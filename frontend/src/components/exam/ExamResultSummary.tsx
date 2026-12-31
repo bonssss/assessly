@@ -16,7 +16,8 @@ interface ExamResultSummaryProps {
 }
 
 export function ExamResultSummary({ examTitle, result, onRetake }: ExamResultSummaryProps) {
-  const passed = (result.percentage || 0) >= 50;
+  const passMark = result.passMarkPercentage ?? 50;
+  const passed = (result.percentage || 0) >= passMark;
   const reviewList = result.review || result.results || [];
 
   return (
@@ -74,7 +75,7 @@ export function ExamResultSummary({ examTitle, result, onRetake }: ExamResultSum
             </div>
             <div className="p-3 rounded-2xl bg-slate-50">
               <div className="text-xs text-slate-500 font-medium">Pass Benchmark</div>
-              <div className="text-xl font-bold text-slate-900 mt-0.5">50%</div>
+              <div className="text-xl font-bold text-slate-900 mt-0.5">{passMark}%</div>
             </div>
             <div className="p-3 rounded-2xl bg-slate-50">
               <div className="text-xs text-slate-500 font-medium">Outcome</div>

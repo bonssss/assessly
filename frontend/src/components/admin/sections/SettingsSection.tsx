@@ -5,24 +5,34 @@ import { PageHeader, Section, btn, input } from "@/components/ui-kit";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
-const DEFAULT_SETTINGS = {
-  freeTrialQuestions: 5,
+const EMPTY_SETTINGS = {
+  freeTrialQuestions: 0,
   telebirrNumber: "",
   telebirrInstructions: "",
   cbeAccount: "",
   cbeInstructions: "",
-  passMarkPercentage: 50,
+  passMarkPercentage: 0,
 };
+
+const toForm = (settings: Awaited<ReturnType<typeof api.admin.getSettings>>) => ({
+  freeTrialQuestions: settings.freeTrialQuestions,
+  telebirrNumber: settings.telebirr.accountNumber,
+  telebirrInstructions: settings.telebirr.instructions,
+  cbeAccount: settings.cbe.accountNumber,
+  cbeInstructions: settings.cbe.instructions,
+  passMarkPercentage: settings.passMarkPercentage,
+});
 
 export function SettingsSection() {
   const { user } = useAuth();
   const canEditAccounts = user?.role === "SUPER_ADMIN";
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [passwordUpdating, setPasswordUpdating] = useState(false);
 
-  const [settingsForm, setSettingsForm] = useState(DEFAULT_SETTINGS);
-  const [savedSettings, setSavedSettings] = useState(DEFAULT_SETTINGS);
+  const [settingsForm, setSettingsForm] = useState(EMPTY_SETTINGS);
+  const [savedSettings, setSavedSettings] = useState(EMPTY_SETTINGS);
 
   const [adminPasswordForm, setAdminPasswordForm] = useState({
     currentPassword: "",
@@ -32,22 +42,13 @@ export function SettingsSection() {
 
   const loadSettings = async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
-      const res = await api.admin.getSettings();
-      const adminSettings = res?.data ?? res;
-      if (adminSettings) {
-        const loaded = {
-          freeTrialQuestions: adminSettings.freeTrialQuestions ?? 5,
-          telebirrNumber: adminSettings.telebirr?.accountNumber ?? "",
-          telebirrInstructions: adminSettings.telebirr?.instructions ?? "",
-          cbeAccount: adminSettings.cbe?.accountNumber ?? "",
-          cbeInstructions: adminSettings.cbe?.instructions ?? "",
-          passMarkPercentage: adminSettings.passMarkPercentage ?? 50,
-        };
-        setSettingsForm(loaded);
-        setSavedSettings(loaded);
-      }
+      const loaded = toForm(await api.admin.getSettings());
+      setSettingsForm(loaded);
+      setSavedSettings(loaded);
     } catch (err: any) {
+      setLoadFailed(true);
       toast.error(err.message || "Failed to load settings");
     } finally {
       setLoading(false);
@@ -73,8 +74,9 @@ export function SettingsSection() {
 
     setSubmitting(true);
     try {
-      await api.admin.updateSettings(changes);
-      setSavedSettings(settingsForm);
+      const updated = toForm(await api.admin.updateSettings(changes));
+      setSettingsForm(updated);
+      setSavedSettings(updated);
       toast.success("Platform settings saved successfully!");
     } catch (err: any) {
       toast.error(err.message || "Failed to update settings");
@@ -130,6 +132,13 @@ export function SettingsSection() {
               <Loader2 className="size-4 animate-spin text-brand" />
               <span>Loading configuration...</span>
             </div>
+          ) : loadFailed ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              <p className="mb-3">Could not load the current settings.</p>
+              <button type="button" onClick={loadSettings} className={btn.primary}>
+                Try again
+              </button>
+            </div>
           ) : (
             <form className="grid gap-5 p-5" onSubmit={handleSaveSettings}>
               <div>
@@ -138,7 +147,7 @@ export function SettingsSection() {
                 </label>
                 <p className="text-xs text-muted-foreground mb-2">
                   Free credits for practice answers and exams. Saving a new value applies it to
-                  every current student.
+                  every current student and to new ones.
                 </p>
                 <input
                   type="number"
@@ -216,10 +225,14 @@ export function SettingsSection() {
 
               <div className="border-t pt-4">
                 <label className="block text-sm font-semibold mb-1">Exam Pass Mark (%)</label>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Applies to every exam. Past results are shown against the new pass mark too.
+                </p>
                 <input
                   type="number"
                   min="1"
                   max="100"
+                  aria-label="Pass mark"
                   value={settingsForm.passMarkPercentage}
                   onChange={(e) =>
                     setSettingsForm({ ...settingsForm, passMarkPercentage: Number(e.target.value) })

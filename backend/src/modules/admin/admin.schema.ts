@@ -39,7 +39,7 @@ export const updateSettingsSchema = z.object({
   cbeAccount: payoutAccountSchema.optional(),
   cbeInstructions: payoutInstructionsSchema.optional(),
   freeTrialQuestions: z.number().int().min(0).max(50).optional(),
-  passMarkPercentage: z.number().min(1).max(100).optional(),
+  passMarkPercentage: z.number().int().min(1).max(100).optional(),
 });
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;

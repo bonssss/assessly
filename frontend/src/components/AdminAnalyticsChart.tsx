@@ -56,6 +56,7 @@ interface AdminAnalyticsChartProps {
   paymentBreakdown?: PaymentStatusItem[];
   recentActivity?: DailyActivityItem[];
   totalRevenue?: number;
+  passMark?: number;
 }
 
 export function AdminAnalyticsChart({
@@ -63,6 +64,7 @@ export function AdminAnalyticsChart({
   paymentBreakdown = [],
   recentActivity = [],
   totalRevenue = 0,
+  passMark = 50,
 }: AdminAnalyticsChartProps) {
   const [isMounted, setIsMounted] = useState(false);
 
@@ -107,7 +109,7 @@ export function AdminAnalyticsChart({
                 <span className="size-2.5 rounded-xs bg-[#10b981]" /> Pass Rate
               </span>
               <span className="flex items-center gap-1">
-                <span className="h-0.5 w-3 bg-amber-500 border-t border-dashed" /> 50% Pass
+                <span className="h-0.5 w-3 bg-amber-500 border-t border-dashed" /> {passMark}% Pass
               </span>
             </div>
           }
@@ -140,12 +142,12 @@ export function AdminAnalyticsChart({
                       unit="%"
                     />
                     <ReferenceLine
-                      y={50}
+                      y={passMark}
                       stroke="#f59e0b"
                       strokeDasharray="4 4"
                       strokeWidth={1.5}
                       label={{
-                        value: "50% Benchmark",
+                        value: `${passMark}% Pass Mark`,
                         position: "insideTopRight",
                         fill: "#d97706",
                         fontSize: 10,

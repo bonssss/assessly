@@ -71,6 +71,7 @@ function Dashboard() {
 
   const used = trialUsage?.usedCount ?? 0;
   const limit = trialUsage?.quotaLimit ?? 5;
+  const passMark = entitlementStatus?.passMarkPercentage ?? 50;
   const isPaid = entitlementStatus?.hasActiveEntitlement;
 
   return (
@@ -93,8 +94,7 @@ function Dashboard() {
           {
             label: "Free Credits Used",
             value: `${used}/${limit}`,
-            hint:
-              used >= limit ? "Trial quota reached" : `${limit - used} free credits remaining`,
+            hint: used >= limit ? "Trial quota reached" : `${limit - used} free credits remaining`,
             icon: ListChecks,
           },
           {
@@ -106,7 +106,7 @@ function Dashboard() {
           {
             label: "Average Score",
             value: completedExams.length > 0 ? `${avgScore}%` : "—",
-            hint: "Pass mark is 50%",
+            hint: `Pass mark is ${passMark}%`,
             icon: Award,
           },
           {
@@ -127,7 +127,7 @@ function Dashboard() {
       {/* Student Performance Trajectory & Assessment Analytics */}
       <ScrollReveal animation="fade-up" delay={220}>
         <div className="mt-6">
-          <StudentAnalyticsChart examHistory={examHistory} />
+          <StudentAnalyticsChart examHistory={examHistory} passMark={passMark} />
         </div>
       </ScrollReveal>
 

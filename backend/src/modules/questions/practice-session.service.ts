@@ -4,6 +4,7 @@ import {
   NotFoundError,
   ForbiddenError,
 } from "../../common/errors/app-error.js";
+import { getPlatformSettings } from "../settings/platform-settings.js";
 import { assertTrialCreditCovered, takeTrialCredit } from "../entitlements/trial-credit.js";
 import type { SubmitAnswerInput } from "./question.schema.js";
 
@@ -95,10 +96,11 @@ export class PracticeSessionService {
     const correctOption = question.options.find((opt) => opt.isCorrect);
 
     // 6. Take a trial credit if needed and record the answer, all or nothing (FR-EXAM-09)
+    const { freeTrialQuota } = await getPlatformSettings();
     const trialRemaining = await prisma.$transaction(async (tx) => {
       let remaining: number | null = null;
       if (usesTrialCredit) {
-        const trial = await takeTrialCredit(tx, userId);
+        const trial = await takeTrialCredit(tx, userId, freeTrialQuota);
         assertTrialCreditCovered(trial);
         remaining = trial.quotaLimit - trial.usedCount;
       }

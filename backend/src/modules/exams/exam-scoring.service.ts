@@ -4,6 +4,7 @@ import {
   ForbiddenError,
   ConflictError,
 } from "../../common/errors/app-error.js";
+import { getPlatformSettings } from "../settings/platform-settings.js";
 import type { SubmitExamAttemptInput } from "./exam.schema.js";
 
 /** Allowance for network delay after the deadline. */
@@ -65,6 +66,7 @@ export class ExamScoringService {
       }
     }
 
+    const { passMarkPercentage } = await getPlatformSettings();
     const finalStatus = isTimedOut ? "TIMED_OUT" : "COMPLETED";
 
     const { totalScore, maxPossibleScore, reviewQuestions } = await prisma.$transaction(
@@ -190,6 +192,7 @@ export class ExamScoringService {
       totalQuestions: reviewQuestions.length,
       correctAnswers: reviewQuestions.filter((r) => r.isCorrect).length,
       percentage,
+      passMarkPercentage,
       submittedAt: now,
       feedbackPolicy: exam.feedbackPolicy,
       review: showReview ? reviewQuestions : null,
@@ -233,6 +236,7 @@ export class ExamScoringService {
       throw new ConflictError("Results are available only after the exam has been submitted");
     }
 
+    const { passMarkPercentage } = await getPlatformSettings();
     const exam = attempt.exam;
     // Apply the same feedback policy as on submission (FR-EXAM-11)
     const showReview = isAdmin || exam?.feedbackPolicy !== "AFTER_EXAM_CLOSES";
@@ -316,6 +320,7 @@ export class ExamScoringService {
       totalQuestions: questionsToReview.length,
       correctAnswers: review.filter((r) => r.isCorrect).length,
       percentage,
+      passMarkPercentage,
       startedAt: attempt.startedAt,
       submittedAt: attempt.submittedAt,
       review: showReview ? review : null,

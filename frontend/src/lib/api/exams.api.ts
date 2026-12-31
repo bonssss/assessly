@@ -8,6 +8,7 @@ export interface ExamResult {
   obtainedMarks: number;
   totalMarks: number;
   percentage: number;
+  passMarkPercentage: number;
   results?: any[];
 }
 

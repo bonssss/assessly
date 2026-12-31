@@ -19,6 +19,7 @@ import type {
   ResetPasswordInput,
   ChangePasswordInput,
 } from "./auth.schema.js";
+import { getPlatformSettings } from "../settings/platform-settings.js";
 import type { UserRole } from "../../common/types/index.js";
 
 export class AuthService {
@@ -48,6 +49,8 @@ export class AuthService {
     // 3. Hash password
     const passwordHash = await hashPassword(password);
 
+    const { freeTrialQuota } = await getPlatformSettings();
+
     // 4. Create user, enrollments, and free trial quota atomically
     const result = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
@@ -68,11 +71,11 @@ export class AuthService {
         })),
       });
 
-      // Initialize 5-question trial ledger (SRS FR-ACCESS-01)
+      // Initialize the free trial ledger (SRS FR-ACCESS-01)
       await tx.trialUsage.create({
         data: {
           userId: user.id,
-          quotaLimit: config.freeTrialQuota,
+          quotaLimit: freeTrialQuota,
           usedCount: 0,
         },
       });

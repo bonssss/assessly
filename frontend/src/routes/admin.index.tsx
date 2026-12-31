@@ -129,6 +129,7 @@ function AdminDashboardComponent() {
           departmentReports={departmentReports}
           paymentBreakdown={paymentBreakdown}
           recentActivity={recentActivity}
+          passMark={kpis?.performance?.passMarkPercentage}
           totalRevenue={Number(kpis?.monetization?.totalRevenueETB || 0)}
         />
       </div>

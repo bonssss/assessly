@@ -44,6 +44,7 @@ const graded = {
   obtainedMarks: 1,
   totalMarks: 1,
   percentage: 100,
+  passMarkPercentage: 50,
 };
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));

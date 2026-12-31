@@ -34,6 +34,7 @@ const exam = { id: "exam", title: "Exam", feedbackPolicy: "AFTER_SUBMISSION", qu
 let storedToken = "";
 
 const fakePrisma = {
+  platformSetting: { findUnique: async () => null },
   user: {
     findUnique: async ({ where }: any) =>
       users.find((u) => u.id === where.id || u.email === where.email) ?? null,

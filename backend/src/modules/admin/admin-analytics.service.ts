@@ -1,4 +1,5 @@
 import { prisma } from "../../prisma.js";
+import { DEFAULT_PASS_MARK, getPlatformSettings } from "../settings/platform-settings.js";
 
 export function computeAttemptPercentage(attempt: any): number {
   let maxMarks = 0;
@@ -20,7 +21,7 @@ export function computeAttemptPercentage(attempt: any): number {
   return maxMarks > 0 ? Math.round((raw / maxMarks) * 100 * 10) / 10 : 0;
 }
 
-export function computeDepartmentStats(dept: any) {
+export function computeDepartmentStats(dept: any, passMark: number = DEFAULT_PASS_MARK) {
   const completedAttempts: any[] = [];
   for (const exam of dept.exams) {
     for (const attempt of exam.attempts) {
@@ -38,7 +39,7 @@ export function computeDepartmentStats(dept: any) {
   const totalPercentage = percentages.reduce((sum: number, p: number) => sum + p, 0);
   const count = percentages.length;
   const avgScore = count > 0 ? Math.round((totalPercentage / count) * 10) / 10 : 0;
-  const passedCount = percentages.filter((p) => p >= 50).length;
+  const passedCount = percentages.filter((p) => p >= passMark).length;
   const passRate = count > 0 ? Math.round((passedCount / count) * 100) : 0;
 
   return {
@@ -60,6 +61,7 @@ export class AdminAnalyticsService {
    */
   async getOverviewKPIs() {
     const now = new Date();
+    const { passMarkPercentage } = await getPlatformSettings();
 
     const [
       totalStudents,
@@ -216,6 +218,7 @@ export class AdminAnalyticsService {
           totalAttempts,
           completedAttempts,
           averageScore,
+          passMarkPercentage,
         },
       },
       recentActivity,
@@ -236,6 +239,7 @@ export class AdminAnalyticsService {
    * Reports: Detailed department breakdown with attempt counts, average scores, and pass rates
    */
   async getDepartmentReports() {
+    const { passMarkPercentage } = await getPlatformSettings();
     const departments = await prisma.department.findMany({
       where: { status: "ACTIVE" },
       include: {
@@ -275,7 +279,7 @@ export class AdminAnalyticsService {
       orderBy: { name: "asc" },
     });
 
-    return departments.map(computeDepartmentStats);
+    return departments.map((dept) => computeDepartmentStats(dept, passMarkPercentage));
   }
 }
 
