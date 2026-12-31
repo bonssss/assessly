@@ -29,6 +29,7 @@ export const authApi = {
   async getMe(): Promise<{
     user: ApiUser;
     departments: any[];
+    enrollments: Array<{ status: string; department: { id: string; name: string; status: string } }>;
     trialUsage: any;
     activeEntitlements: any[];
   }> {

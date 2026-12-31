@@ -113,8 +113,9 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
 ### 2.4 Quota & Manual Payment Verification (FR-ACCESS, FR-PAY)
 
 - **Free Trial Ledger (`TrialUsage`)**:
-  - Unpaid students receive a free trial quota of 5 practice questions.
-  - Submitting practice answers atomically increments `usedCount`. Once `usedCount >= 5`, the server returns `HTTP 403 Forbidden` with error code `PAYWALL_REQUIRED`.
+  - Unpaid students receive 5 free trial credits, shared between practice and exams.
+  - A practice answer uses one credit, and so does starting a new exam. Resuming an exam in progress is free.
+  - Credits are taken inside the same transaction as the answer or attempt. Once they run out, the server returns `HTTP 403 Forbidden` with error code `PAYWALL_REQUIRED`.
 - **Dynamic Payment Instructions & Channels**:
   - Dynamic `PaymentSetting` model maintains active Telebirr and CBE account details.
   - Instruction steps automatically synchronize with current phone numbers (`0938756685`) and bank accounts (`1000126789487`).
@@ -123,7 +124,7 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
   - Submissions enter `PENDING` queue awaiting admin review.
   - Admin approval executes an atomic transaction:
     1. Updates payment status to `APPROVED`.
-    2. Activates a departmental or platform-wide `Entitlement` with defined validity (`expiresAt`).
+    2. Activates an `Entitlement` for the department the student chose when paying, or for every department if the package scope is `ALL_DEPARTMENTS`, with defined validity (`expiresAt`).
     3. Emits an immutable record to `AuditLog`.
   - Admin rejection requires a mandatory rejection reason (`FR-PAY-10`).
 - **Cross-Device Storage Resilience**:

@@ -3,8 +3,8 @@ import {
   BadRequestError,
   NotFoundError,
   ForbiddenError,
-  PaywallError,
 } from "../../common/errors/app-error.js";
+import { assertTrialCreditCovered, takeTrialCredit } from "../entitlements/trial-credit.js";
 import type { SubmitAnswerInput } from "./question.schema.js";
 
 export class PracticeSessionService {
@@ -85,40 +85,7 @@ export class PracticeSessionService {
       },
     });
 
-    let trialRemaining: number | null = null;
-
-    // If user has no active paid entitlement and is not admin, enforce free-trial quota
-    if (!isAdmin && !activeEntitlement) {
-      let trialUsage = await prisma.trialUsage.findUnique({
-        where: { userId },
-      });
-
-      if (!trialUsage) {
-        trialUsage = await prisma.trialUsage.create({
-          data: {
-            userId,
-            usedCount: 0,
-            quotaLimit: 5,
-          },
-        });
-      }
-
-      if (trialUsage.usedCount >= trialUsage.quotaLimit) {
-        throw new PaywallError(
-          "Free trial quota exhausted (5/5 attempts used). Please subscribe to continue."
-        );
-      }
-
-      // Atomically consume 1 trial attempt
-      const updatedTrial = await prisma.trialUsage.update({
-        where: { userId },
-        data: {
-          usedCount: { increment: 1 },
-        },
-      });
-
-      trialRemaining = Math.max(0, updatedTrial.quotaLimit - updatedTrial.usedCount);
-    }
+    const usesTrialCredit = !isAdmin && !activeEntitlement;
 
     // 5. Server-side scoring (FR-EXAM-07)
     const isCorrect = selectedOption.isCorrect;
@@ -127,8 +94,15 @@ export class PracticeSessionService {
 
     const correctOption = question.options.find((opt) => opt.isCorrect);
 
-    // 6. Record attempt & answer history (FR-EXAM-09)
-    await prisma.$transaction(async (tx) => {
+    // 6. Take a trial credit if needed and record the answer, all or nothing (FR-EXAM-09)
+    const trialRemaining = await prisma.$transaction(async (tx) => {
+      let remaining: number | null = null;
+      if (usesTrialCredit) {
+        const trial = await takeTrialCredit(tx, userId);
+        assertTrialCreditCovered(trial);
+        remaining = trial.quotaLimit - trial.usedCount;
+      }
+
       const attempt = await tx.examAttempt.create({
         data: {
           userId,
@@ -148,6 +122,8 @@ export class PracticeSessionService {
           awardedMarks,
         },
       });
+
+      return remaining;
     });
 
     // 7. Return feedback according to policy (FR-EXAM-06)

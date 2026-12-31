@@ -17,6 +17,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "admin:create": "tsx scripts/create-admin.ts",
+    "passes:report": "tsx scripts/list-legacy-passes.ts",
     "test": "node --import tsx --test 'tests/**/*.test.ts'"
   },
   "dependencies": {

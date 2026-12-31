@@ -1,5 +1,14 @@
 import { API_BASE_URL, authStorage, request } from "./client";
 
+export interface PendingPayment {
+  id: string;
+  amount: string;
+  transactionRef: string;
+  user: { fullName: string; email: string };
+  package: { name: string; currency: string; scope: string };
+  department: { name: string } | null;
+}
+
 export const paymentsApi = {
   async getInstructions(): Promise<any[]> {
     return request("/payments/instructions");
@@ -20,7 +29,7 @@ export const paymentsApi = {
     return request("/payments/me");
   },
 
-  async listPendingPayments(): Promise<any[]> {
+  listPendingPayments(): Promise<PendingPayment[]> {
     return request("/payments/admin/queue?status=PENDING");
   },
 

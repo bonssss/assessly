@@ -22,11 +22,12 @@ function PracticeComponent() {
   const { user } = useAuth();
   const [questions, setQuestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [trialQuota, setTrialQuota] = useState<{ used: number; limit: number; isPaid: boolean }>({
+  const [trialQuota, setTrialQuota] = useState<{ used: number; limit: number }>({
     used: 0,
     limit: 5,
-    isPaid: false,
   });
+  // Departments unlocked by an active pass; null means every department
+  const [unlocked, setUnlocked] = useState<Set<string | null>>(new Set());
 
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, any>>({});
@@ -52,12 +53,9 @@ function PracticeComponent() {
 
       setQuestions(sampled);
 
-      if (entData?.trialUsage) {
-        setTrialQuota({
-          used: entData.trialUsage.usedCount,
-          limit: entData.trialUsage.quotaLimit,
-          isPaid: entData.hasActiveEntitlement,
-        });
+      if (entData) {
+        setTrialQuota({ used: entData.trial.usedCount, limit: entData.trial.quotaLimit });
+        setUnlocked(new Set(entData.activeEntitlements.map((e) => e.departmentId)));
       }
       if (isRefresh) {
         toast.success("Loaded 5 new dynamic questions from the question bank!");
@@ -96,10 +94,9 @@ function PracticeComponent() {
         toast.error("Incorrect answer.");
       }
 
-      setTrialQuota((prev) => ({
-        ...prev,
-        used: prev.used + 1,
-      }));
+      if (!isCovered(questions.find((q) => q.id === questionId))) {
+        setTrialQuota((prev) => ({ ...prev, used: prev.used + 1 }));
+      }
     } catch (err: any) {
       if (err.code === "PAYWALL_REQUIRED") {
         toast.error("Free trial quota exhausted! Please purchase an access package to continue.");
@@ -111,7 +108,9 @@ function PracticeComponent() {
     }
   };
 
-  const isQuotaExhausted = !trialQuota.isPaid && trialQuota.used >= trialQuota.limit;
+  const isCovered = (q: any) => unlocked.has(null) || unlocked.has(q?.departmentId);
+  const allCovered = questions.length > 0 ? questions.every(isCovered) : unlocked.size > 0;
+  const isQuotaExhausted = !allCovered && trialQuota.used >= trialQuota.limit;
 
   return (
     <StudentShell>
@@ -142,7 +141,7 @@ function PracticeComponent() {
               Free Trial Quota Exhausted ({trialQuota.used}/{trialQuota.limit})
             </strong>
             <span>
-              You have completed all 5 free practice questions. Purchase an access package to unlock
+              You have used all your free trial credits. Purchase an access package to unlock
               unlimited question access.
             </span>
           </div>
@@ -156,9 +155,9 @@ function PracticeComponent() {
         title={`Practice Set (5 Dynamic Questions)`}
         action={
           <span className="text-xs font-normal text-muted-foreground">
-            {trialQuota.isPaid
-              ? "All-Access Active"
-              : `Trial Balance: ${Math.max(0, trialQuota.limit - trialQuota.used)} free answers remaining`}
+            {allCovered
+              ? "Full Access Active"
+              : `Trial Balance: ${Math.max(0, trialQuota.limit - trialQuota.used)} free credits remaining`}
           </span>
         }
       >
@@ -172,7 +171,7 @@ function PracticeComponent() {
           <div className="divide-y">
             {questions.map((q, i) => {
               const res = results[q.id];
-              const isLocked = isQuotaExhausted && !res;
+              const isLocked = isQuotaExhausted && !isCovered(q) && !res;
 
               return (
                 <div key={q.id} className="p-5">

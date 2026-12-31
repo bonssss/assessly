@@ -4,15 +4,32 @@ import {
   BadRequestError,
   NotFoundError,
   ForbiddenError,
-  PaywallError,
 } from "../../common/errors/app-error.js";
+import { assertTrialCreditCovered, takeTrialCredit } from "../entitlements/trial-credit.js";
+
+/** Rolls back a start that lost the race to a simultaneous start of the same exam. */
+class AttemptAlreadyStartedError extends Error {}
+
+interface StartedAttempt {
+  attemptId: string;
+  examId: string;
+  examTitle: string;
+  title: string;
+  instructions: string | null;
+  durationMinutes: number;
+  startedAt: Date;
+  deadlineAt: Date | null;
+  remainingSeconds: number;
+  totalQuestions: number;
+  questions: unknown[];
+}
 
 export class ExamAttemptService {
   /**
    * Student: Start a timed exam attempt (FR-EXAM-08, AC-09, AC-10)
    * Calculates and locks server-side deadlineAt. Returns sanitized questions.
    */
-  async startExamAttempt(userId: string, examId: string) {
+  async startExamAttempt(userId: string, examId: string): Promise<StartedAttempt> {
     const exam = await prisma.exam.findUnique({
       where: { id: examId },
       include: {
@@ -65,7 +82,8 @@ export class ExamAttemptService {
       },
     });
 
-    // 3. Entitlement & access check (if not resuming an ongoing attempt)
+    // 3. A new attempt without an active pass costs one trial credit; resuming is free
+    let usesTrialCredit = false;
     if (!existingAttempt) {
       const activeEntitlement = await prisma.entitlement.findFirst({
         where: {
@@ -79,15 +97,7 @@ export class ExamAttemptService {
         },
       });
 
-      if (!activeEntitlement) {
-        // Check free trial quota
-        const trial = await prisma.trialUsage.findUnique({ where: { userId } });
-        if (!trial || trial.usedCount >= trial.quotaLimit) {
-          throw new PaywallError(
-            "Free trial quota exhausted. An active package entitlement is required to take exams."
-          );
-        }
-      }
+      usesTrialCredit = !activeEntitlement;
     }
 
     // Determine attempt
@@ -172,26 +182,52 @@ export class ExamAttemptService {
       const count = Math.min(60, pool.length);
       selectedQuestions = pool.slice(0, count);
 
+      if (selectedQuestions.length === 0) {
+        throw new BadRequestError("This exam has no questions yet");
+      }
+
       if (!attempt) {
         const deadlineAt = new Date(now.getTime() + exam.durationMinutes * 60 * 1000);
-        attempt = await prisma.examAttempt.create({
-          data: {
-            userId,
-            examId: exam.id,
-            startedAt: now,
-            deadlineAt,
-            status: "IN_PROGRESS",
-            score: 0.0,
-            answers: {
-              create: selectedQuestions.map((q) => ({
-                questionId: q.id,
-                selectedOptionId: null,
-                isCorrect: false,
-                awardedMarks: 0,
-              })),
-            },
-          },
-        });
+        try {
+          attempt = await prisma.$transaction(async (tx) => {
+            if (usesTrialCredit) {
+              const trial = await takeTrialCredit(tx, userId);
+              // The credit row is now locked, so a simultaneous start is visible here
+              const startedElsewhere = await tx.examAttempt.findFirst({
+                where: { userId, examId, status: "IN_PROGRESS", deadlineAt: { gt: now } },
+                select: { id: true },
+              });
+              if (startedElsewhere) throw new AttemptAlreadyStartedError();
+              assertTrialCreditCovered(trial);
+            }
+
+            return tx.examAttempt.create({
+              data: {
+                userId,
+                examId: exam.id,
+                startedAt: now,
+                deadlineAt,
+                status: "IN_PROGRESS",
+                score: 0.0,
+                answers: {
+                  createMany: {
+                    data: selectedQuestions.map((q) => ({
+                      questionId: q.id,
+                      selectedOptionId: null,
+                      isCorrect: false,
+                      awardedMarks: 0,
+                    })),
+                  },
+                },
+              },
+            });
+          });
+        } catch (error) {
+          if (error instanceof AttemptAlreadyStartedError) {
+            return this.startExamAttempt(userId, examId); // Resume the other start
+          }
+          throw error;
+        }
       } else {
         const activeAttempt: typeof attempt = attempt;
         await prisma.studentAnswer.createMany({
