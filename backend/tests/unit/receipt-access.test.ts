@@ -26,7 +26,7 @@ describe("Local receipt file access", () => {
   before(async () => {
     (globalThis as any).prisma = {
       user: {
-        findUnique: async ({ where }: any) => ({ id: where.id, role: "STUDENT", status: "ACTIVE" }),
+        findUnique: async ({ where }: any) => ({ id: where.id, role: "STUDENT", status: "ACTIVE", passwordHash: "hash" }),
       },
       payment: {
         findFirst: async ({ where }: any) => {
@@ -38,7 +38,7 @@ describe("Local receipt file access", () => {
       },
     };
     const { default: app } = await import("../../src/app.js");
-    const { signToken } = await import("../../src/common/utils/jwt.js");
+    const { createSessionToken } = await import("../../src/common/utils/session-token.js");
 
     // Receipts are read from <cwd>/uploads, so use a throwaway directory
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "assessly-receipts-"));
@@ -51,7 +51,7 @@ describe("Local receipt file access", () => {
     const { port } = server.address() as AddressInfo;
     getReceipt = (userId) =>
       fetch(`http://127.0.0.1:${port}/api/v1/payments/receipts/r.png`, {
-        headers: { Authorization: `Bearer ${signToken({ userId, email: "", role: "STUDENT" })}` },
+        headers: { Authorization: `Bearer ${createSessionToken({ id: userId, email: "", role: "STUDENT", passwordHash: "hash" })}` },
       });
   });
 

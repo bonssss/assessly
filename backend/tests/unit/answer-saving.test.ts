@@ -32,7 +32,7 @@ let answers: any[];
 const fakePrisma: any = {
   platformSetting: { findUnique: async () => null },
   user: {
-    findUnique: async ({ where }: any) => ({ id: where.id, email: "s@example.com", fullName: "S", role: "STUDENT", status: "ACTIVE" }),
+    findUnique: async ({ where }: any) => ({ id: where.id, email: "s@example.com", fullName: "S", role: "STUDENT", status: "ACTIVE", passwordHash: "hash" }),
   },
   examAttempt: {
     findUnique: async () => ({ ...attempt, exam }),
@@ -61,13 +61,13 @@ const fakePrisma: any = {
 describe("Saving answers during an exam", () => {
   let server: Server;
   let baseUrl: string;
-  let signToken: (payload: any) => string;
+  let createSessionToken: (user: any) => string;
   let examService: any;
 
   before(async () => {
     (globalThis as any).prisma = fakePrisma;
     const { default: app } = await import("../../src/app.js");
-    ({ signToken } = await import("../../src/common/utils/jwt.js"));
+    ({ createSessionToken } = await import("../../src/common/utils/session-token.js"));
     ({ examService } = await import("../../src/modules/exams/exam.service.js"));
     server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
@@ -90,7 +90,7 @@ describe("Saving answers during an exam", () => {
       method,
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${signToken({ userId, email: "s@example.com", role: "STUDENT" })}`,
+        Authorization: `Bearer ${createSessionToken({ id: userId, email: "s@example.com", role: "STUDENT", passwordHash: "hash" })}`,
       },
       body: JSON.stringify({
         answers: Object.entries(selections).map(([questionId, selectedOptionId]) => ({ questionId, selectedOptionId })),

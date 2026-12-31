@@ -15,9 +15,9 @@ Object.assign(process.env, {
 });
 
 const users = [
-  { id: "student", email: "student@example.com", fullName: "Student", role: "STUDENT", status: "ACTIVE" },
-  { id: "other", email: "other@example.com", fullName: "Other", role: "STUDENT", status: "ACTIVE" },
-  { id: "admin", email: "admin@example.com", fullName: "Admin", role: "ADMIN", status: "ACTIVE" },
+  { id: "student", email: "student@example.com", fullName: "Student", role: "STUDENT", status: "ACTIVE", passwordHash: "hash" },
+  { id: "other", email: "other@example.com", fullName: "Other", role: "STUDENT", status: "ACTIVE", passwordHash: "hash" },
+  { id: "admin", email: "admin@example.com", fullName: "Admin", role: "ADMIN", status: "ACTIVE", passwordHash: "hash" },
 ];
 const question = {
   id: "q1",
@@ -56,12 +56,12 @@ const fakePrisma = {
 describe("Security regressions", () => {
   let server: Server;
   let baseUrl: string;
-  let signToken: (payload: any) => string;
+  let createSessionToken: (user: any) => string;
 
   before(async () => {
     (globalThis as any).prisma = fakePrisma;
     const { default: app } = await import("../../src/app.js");
-    ({ signToken } = await import("../../src/common/utils/jwt.js"));
+    ({ createSessionToken } = await import("../../src/common/utils/session-token.js"));
     server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/v1`;
@@ -90,7 +90,7 @@ describe("Security regressions", () => {
 
   const getResults = async (userId: string) => {
     const user = users.find((u) => u.id === userId)!;
-    const token = signToken({ userId, email: user.email, role: user.role });
+    const token = createSessionToken(user);
     const res = await fetch(`${baseUrl}/exams/attempts/attempt`, {
       headers: { Authorization: `Bearer ${token}` },
     });
