@@ -1,5 +1,4 @@
 import type { Prisma, TrialUsage } from "@prisma/client";
-import { config } from "../../config/env.js";
 import { PaywallError } from "../../common/errors/app-error.js";
 
 /**
@@ -9,11 +8,12 @@ import { PaywallError } from "../../common/errors/app-error.js";
  */
 export const takeTrialCredit = (
   tx: Prisma.TransactionClient,
-  userId: string
+  userId: string,
+  initialQuota: number
 ): Promise<TrialUsage> =>
   tx.trialUsage.upsert({
     where: { userId },
-    create: { userId, usedCount: 1, quotaLimit: config.freeTrialQuota },
+    create: { userId, usedCount: 1, quotaLimit: initialQuota },
     update: { usedCount: { increment: 1 } },
   });
 

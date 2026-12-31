@@ -63,8 +63,8 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
 
 - **Roles & Permissions**:
   - `STUDENT`: Department self-assessment practice, timed mock exams, payment receipt submission, and learning resource downloads.
-  - `ADMIN`: Exit exam question authoring, bulk CSV/JSON imports, exam publishing, receipt verification, study material uploads, trial quota, audit log inspection, and suspending or activating students.
-  - `SUPER_ADMIN`: Everything an `ADMIN` can do, plus user role changes, suspending or activating administrators, and payment account details. Payment account and trial quota changes are written to the audit log.
+  - `ADMIN`: Exit exam question authoring, bulk CSV/JSON imports, exam publishing, receipt verification, study material uploads, trial quota, pass mark, audit log inspection, and suspending or activating students.
+  - `SUPER_ADMIN`: Everything an `ADMIN` can do, plus user role changes, suspending or activating administrators, and payment account details. Payment account, trial quota and pass mark changes are written to the audit log.
 - **Password Security**:
   - Passwords hashed with `bcryptjs` using 12 salt rounds.
   - JWT tokens signed with `jsonwebtoken` (HS256 algorithm) containing claims: `userId`, `email`, and `role`.
@@ -118,7 +118,9 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
 ### 2.4 Quota & Manual Payment Verification (FR-ACCESS, FR-PAY)
 
 - **Free Trial Ledger (`TrialUsage`)**:
-  - Unpaid students receive 5 free trial credits, shared between practice and exams.
+  - Unpaid students receive free trial credits, shared between practice and exams. Admins set the number on the settings page; until then it is `FREE_TRIAL_QUOTA` (5).
+- **Platform Settings (`PlatformSetting`)**:
+  - One row holds the trial quota and the pass mark (50% until changed). The current pass mark applies to every exam, including how past results are shown.
   - A practice answer uses one credit, and so does starting a new exam. Resuming an exam in progress is free.
   - Credits are taken inside the same transaction as the answer or attempt. Once they run out, the server returns `HTTP 403 Forbidden` with error code `PAYWALL_REQUIRED`.
 - **Dynamic Payment Instructions & Channels**:

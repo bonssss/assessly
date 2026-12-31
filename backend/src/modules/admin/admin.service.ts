@@ -14,6 +14,7 @@ import type {
 } from "./admin.schema.js";
 import type { AuthenticatedUser } from "../../common/types/index.js";
 
+import { getPlatformSettings, PLATFORM_SETTINGS_ID } from "../settings/platform-settings.js";
 import { adminAnalyticsService, computeAttemptPercentage, computeDepartmentStats } from "./admin-analytics.service.js";
 
 interface PayoutAccountChange {
@@ -257,16 +258,17 @@ export class AdminService {
    * Platform Settings: Retrieve payment settings and policy thresholds
    */
   async getSettings() {
-    const settings = await prisma.paymentSetting.findMany({
-      orderBy: { createdAt: "asc" },
-    });
+    const [settings, platform] = await Promise.all([
+      prisma.paymentSetting.findMany({ orderBy: { createdAt: "asc" } }),
+      getPlatformSettings(),
+    ]);
 
     const telebirr = settings.find((s) => s.method === "TELEBIRR");
     const cbe = settings.find((s) => s.method === "BANK_TRANSFER");
 
     return {
-      freeTrialQuestions: 5,
-      passMarkPercentage: 50,
+      freeTrialQuestions: platform.freeTrialQuota,
+      passMarkPercentage: platform.passMarkPercentage,
       telebirr: {
         accountNumber: telebirr?.accountDetails || "0911 234 567",
         displayName: telebirr?.displayName || "Assessly Telebirr",
@@ -283,7 +285,7 @@ export class AdminService {
   }
 
   /**
-   * Platform Settings: Update payout accounts (Super Admin only) and trial credits.
+   * Platform Settings: Update payout accounts (Super Admin only), trial credits and the pass mark.
    * Every change is audited in the same transaction.
    */
   async updateSettings(actor: AuthenticatedUser, data: UpdateSettingsInput) {
@@ -295,7 +297,35 @@ export class AdminService {
       throw new ForbiddenError("Only a Super Admin can change payment account details");
     }
 
+    const previous = await getPlatformSettings();
+
     await prisma.$transaction(async (tx) => {
+      if (data.freeTrialQuestions !== undefined || data.passMarkPercentage !== undefined) {
+        const values = {
+          freeTrialQuota: data.freeTrialQuestions,
+          passMarkPercentage: data.passMarkPercentage,
+        };
+        await tx.platformSetting.upsert({
+          where: { id: PLATFORM_SETTINGS_ID },
+          create: { id: PLATFORM_SETTINGS_ID, ...values },
+          update: values,
+        });
+      }
+
+      if (data.passMarkPercentage !== undefined) {
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: "PASS_MARK_UPDATED",
+            entityType: "SETTINGS",
+            metadata: {
+              previousPassMark: previous.passMarkPercentage,
+              newPassMark: data.passMarkPercentage,
+            },
+          },
+        });
+      }
+
       if (changesTelebirr) {
         await this.savePayoutAccount(tx, actor.id, {
           method: "TELEBIRR",
@@ -325,7 +355,7 @@ export class AdminService {
             actorId: actor.id,
             action: "TRIAL_QUOTA_UPDATED",
             entityType: "SETTINGS",
-            metadata: { newQuota: data.freeTrialQuestions },
+            metadata: { previousQuota: previous.freeTrialQuota, newQuota: data.freeTrialQuestions },
           },
         });
       }

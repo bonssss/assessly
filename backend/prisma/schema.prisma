@@ -393,6 +393,16 @@ model AuditLog {
 }
 
 
+/// Single row (id "platform") with the settings admins can change
+model PlatformSetting {
+  id                 String   @id @default("platform")
+  freeTrialQuota     Int?     @map("free_trial_quota") // Null: use FREE_TRIAL_QUOTA
+  passMarkPercentage Int?     @map("pass_mark_percentage") // Null: use 50
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_settings")
+}
+
 model PasswordResetToken {
   id        String   @id @default(uuid())
   userId    String   @map("user_id")

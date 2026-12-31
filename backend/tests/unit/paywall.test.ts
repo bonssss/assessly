@@ -19,6 +19,7 @@ let db: {
 };
 
 const fakePrisma: any = {
+  platformSetting: { findUnique: async () => null },
   exam: { findUnique: async () => exam },
   question: { findUnique: async () => question, findMany: async () => [question] },
   user: { findUnique: async () => ({ role: "STUDENT" }) },

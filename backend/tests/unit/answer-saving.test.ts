@@ -30,6 +30,7 @@ let attempt: any;
 let answers: any[];
 
 const fakePrisma: any = {
+  platformSetting: { findUnique: async () => null },
   user: {
     findUnique: async ({ where }: any) => ({ id: where.id, email: "s@example.com", fullName: "S", role: "STUDENT", status: "ACTIVE" }),
   },

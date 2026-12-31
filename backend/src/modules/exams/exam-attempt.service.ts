@@ -9,6 +9,7 @@ import {
 } from "../../common/errors/app-error.js";
 import type { SaveExamAnswersInput } from "./exam.schema.js";
 import { SUBMISSION_GRACE_MS } from "./exam-scoring.service.js";
+import { getPlatformSettings } from "../settings/platform-settings.js";
 import { assertTrialCreditCovered, takeTrialCredit } from "../entitlements/trial-credit.js";
 
 /** Shuffled differently for each attempt, but the same every time that attempt is opened. */
@@ -197,11 +198,12 @@ export class ExamAttemptService {
       }
 
       if (!attempt) {
+        const { freeTrialQuota } = await getPlatformSettings();
         const deadlineAt = new Date(now.getTime() + exam.durationMinutes * 60 * 1000);
         try {
           attempt = await prisma.$transaction(async (tx) => {
             if (usesTrialCredit) {
-              const trial = await takeTrialCredit(tx, userId);
+              const trial = await takeTrialCredit(tx, userId, freeTrialQuota);
               // The credit row is now locked, so a simultaneous start is visible here
               const startedElsewhere = await tx.examAttempt.findFirst({
                 where: { userId, examId, status: "IN_PROGRESS", deadlineAt: { gt: now } },

@@ -1,9 +1,10 @@
 import prisma from "../../prisma.js";
+import { getPlatformSettings } from "../settings/platform-settings.js";
 import { NotFoundError } from "../../common/errors/app-error.js";
 
 export class EntitlementService {
   async getStatus(userId: string) {
-    const [trialUsage, entitlements] = await Promise.all([
+    const [trialUsage, entitlements, settings] = await Promise.all([
       prisma.trialUsage.findUnique({
         where: { userId },
       }),
@@ -25,9 +26,10 @@ export class EntitlementService {
           },
         },
       }),
+      getPlatformSettings(),
     ]);
 
-    const quotaLimit = trialUsage?.quotaLimit ?? 5;
+    const quotaLimit = trialUsage?.quotaLimit ?? settings.freeTrialQuota;
     const usedCount = trialUsage?.usedCount ?? 0;
     const remaining = Math.max(0, quotaLimit - usedCount);
 
@@ -40,6 +42,7 @@ export class EntitlementService {
       },
       hasActiveEntitlement: entitlements.length > 0,
       activeEntitlements: entitlements,
+      passMarkPercentage: settings.passMarkPercentage,
     };
   }
 }

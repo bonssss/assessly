@@ -43,9 +43,10 @@ interface ExamAttempt {
 
 interface StudentAnalyticsChartProps {
   examHistory: ExamAttempt[];
+  passMark: number;
 }
 
-export function StudentAnalyticsChart({ examHistory }: StudentAnalyticsChartProps) {
+export function StudentAnalyticsChart({ examHistory, passMark }: StudentAnalyticsChartProps) {
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
@@ -70,13 +71,13 @@ export function StudentAnalyticsChart({ examHistory }: StudentAnalyticsChartProp
       date: dateFormatted,
       score: scoreVal,
       examTitle: att.exam?.title || att.examTitle || "Timed Exam",
-      passed: scoreVal >= 50,
+      passed: scoreVal >= passMark,
     };
   });
 
   const passedCount = completedExams.filter((e) => {
     const scoreValue = typeof e.percentage === "number" ? e.percentage : Number(e.score || 0);
-    return scoreValue >= 50;
+    return scoreValue >= passMark;
   }).length;
 
   const failedCount = completedExams.length - passedCount;
@@ -92,8 +93,8 @@ export function StudentAnalyticsChart({ examHistory }: StudentAnalyticsChartProp
     scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
 
   const outcomeData = [
-    { name: "Passed (≥50%)", value: passedCount, color: "#10b981" },
-    { name: "Below Benchmark (<50%)", value: failedCount, color: "#f59e0b" },
+    { name: `Passed (≥${passMark}%)`, value: passedCount, color: "#10b981" },
+    { name: `Below Benchmark (<${passMark}%)`, value: failedCount, color: "#f59e0b" },
   ];
 
   if (!isMounted) {
@@ -171,9 +172,9 @@ export function StudentAnalyticsChart({ examHistory }: StudentAnalyticsChartProp
           <div className="mt-1 flex items-baseline gap-1.5">
             <span className="text-xl font-extrabold text-slate-800">{avgScore}%</span>
             <span
-              className={`text-[11px] font-medium ${avgScore >= 50 ? "text-emerald-600" : "text-amber-600"}`}
+              className={`text-[11px] font-medium ${avgScore >= passMark ? "text-emerald-600" : "text-amber-600"}`}
             >
-              {avgScore >= 50 ? "Passing" : "Below 50%"}
+              {avgScore >= passMark ? "Passing" : `Below ${passMark}%`}
             </span>
           </div>
         </div>
@@ -191,7 +192,8 @@ export function StudentAnalyticsChart({ examHistory }: StudentAnalyticsChartProp
                 <span className="size-2 rounded-full bg-emerald-500" /> Score %
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="h-0.5 w-3 bg-amber-500 border-t border-dashed" /> 50% Pass Mark
+                <span className="h-0.5 w-3 bg-amber-500 border-t border-dashed" /> {passMark}% Pass
+                Mark
               </span>
             </div>
           }
@@ -225,12 +227,12 @@ export function StudentAnalyticsChart({ examHistory }: StudentAnalyticsChartProp
                     unit="%"
                   />
                   <ReferenceLine
-                    y={50}
+                    y={passMark}
                     stroke="#f59e0b"
                     strokeDasharray="4 4"
                     strokeWidth={1.5}
                     label={{
-                      value: "50% Pass",
+                      value: `${passMark}% Pass`,
                       position: "insideTopRight",
                       fill: "#d97706",
                       fontSize: 10,
@@ -333,13 +335,14 @@ export function StudentAnalyticsChart({ examHistory }: StudentAnalyticsChartProp
             <div className="w-full mt-3 space-y-2 text-xs">
               <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-slate-600">
                 <span className="flex items-center gap-1.5">
-                  <CheckCircle2 className="size-3.5 text-emerald-500" /> Passed (≥50%)
+                  <CheckCircle2 className="size-3.5 text-emerald-500" /> Passed (≥{passMark}%)
                 </span>
                 <span className="font-bold text-slate-800">{passedCount}</span>
               </div>
               <div className="flex items-center justify-between text-slate-600">
                 <span className="flex items-center gap-1.5">
-                  <AlertTriangle className="size-3.5 text-amber-500" /> Needs Review (&lt;50%)
+                  <AlertTriangle className="size-3.5 text-amber-500" /> Needs Review (&lt;
+                  {passMark}%)
                 </span>
                 <span className="font-bold text-slate-800">{failedCount}</span>
               </div>
@@ -366,16 +369,16 @@ export function StudentAnalyticsChart({ examHistory }: StudentAnalyticsChartProp
                 <div className="flex items-start gap-2">
                   <Award className="size-4 text-blue-600 shrink-0 mt-0.5" />
                   <span>
-                    Above pass mark. Continue testing randomized question sets to solidify weak
-                    topics.
+                    You passed at least half of your exams. Continue testing randomized question
+                    sets to solidify weak topics.
                   </span>
                 </div>
               ) : (
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>
-                    Pass mark is 50%. Focus on untimed practice questions with detailed solution
-                    reviews.
+                    Pass mark is {passMark}%. Focus on untimed practice questions with detailed
+                    solution reviews.
                   </span>
                 </div>
               )}

@@ -40,6 +40,10 @@ const fakePrisma: any = {
     update: ({ data }: any) => Promise.resolve(Object.assign(account, data)),
     create: ({ data }: any) => Promise.resolve({ id: "new", ...data }),
   },
+  platformSetting: {
+    findUnique: () => Promise.resolve(null),
+    upsert: () => Promise.resolve({}),
+  },
   trialUsage: { updateMany: () => Promise.resolve({ count: 1 }) },
   payment: {
     // Both admins read the payment while it is still pending

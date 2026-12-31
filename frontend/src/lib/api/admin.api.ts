@@ -1,5 +1,19 @@
 import { request } from "./client";
 
+interface PayoutAccount {
+  accountNumber: string;
+  displayName: string;
+  instructions: string;
+  active: boolean;
+}
+
+export interface PlatformSettings {
+  freeTrialQuestions: number;
+  passMarkPercentage: number;
+  telebirr: PayoutAccount;
+  cbe: PayoutAccount;
+}
+
 export const adminApi = {
   async getOverviewKPIs(): Promise<any> {
     return request("/admin/reports/overview");
@@ -9,11 +23,11 @@ export const adminApi = {
     return request("/admin/reports/departments");
   },
 
-  async getSettings(): Promise<any> {
+  async getSettings(): Promise<PlatformSettings> {
     return request("/admin/settings");
   },
 
-  async updateSettings(data: any): Promise<any> {
+  async updateSettings(data: Record<string, string | number>): Promise<PlatformSettings> {
     return request("/admin/settings", {
       method: "PATCH",
       body: JSON.stringify(data),
@@ -58,4 +72,3 @@ export const adminApi = {
     });
   },
 };
-
