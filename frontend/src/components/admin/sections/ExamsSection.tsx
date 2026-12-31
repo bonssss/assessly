@@ -1,10 +1,22 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "../DataTable";
 import { Modal } from "../Modal";
 import { PageHeader, StatusBadge, btn, input } from "@/components/ui-kit";
+import { useAsk } from "@/components/use-ask";
 import { api } from "@/lib/api";
+import { statusLabel } from "@/lib/status-label";
+
+const emptyExam = (departmentId = "") => ({
+  departmentId,
+  title: "",
+  durationMinutes: 60,
+  instructions: "Answer all questions. Time strictly enforced.",
+  feedbackPolicy: "AFTER_SUBMISSION",
+  status: "PUBLISHED",
+  selectedQuestionIds: [] as string[],
+});
 
 interface ExamsSectionProps {
   departments: any[];
@@ -18,31 +30,20 @@ export function ExamsSection({ departments, getDeptName }: ExamsSectionProps) {
   const [showExamModal, setShowExamModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const [newExam, setNewExam] = useState<{
-    departmentId: string;
-    title: string;
-    durationMinutes: number;
-    instructions: string;
-    status: string;
-    selectedQuestionIds: string[];
-  }>({
-    departmentId: "",
-    title: "",
-    durationMinutes: 60,
-    instructions: "Answer all questions. Time strictly enforced.",
-    status: "PUBLISHED",
-    selectedQuestionIds: [],
-  });
+  const [newExam, setNewExam] = useState(emptyExam);
+  /** The exam being edited, or null when adding a new one */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const { ask, dialog } = useAsk();
 
   const loadExamsAndQuestions = async () => {
     setLoading(true);
     try {
-      const [examsRes, qsRes] = await Promise.all([
-        api.exams.list({ limit: 100 }),
-        api.questions.list({ limit: 100 }),
+      const [allExams, allQuestions] = await Promise.all([
+        api.exams.listAll(),
+        api.questions.listAll(),
       ]);
-      setExams(Array.isArray(examsRes) ? examsRes : examsRes?.exams || examsRes?.data || []);
-      setQuestions(Array.isArray(qsRes) ? qsRes : qsRes?.questions || qsRes?.data || []);
+      setExams(allExams);
+      setQuestions(allQuestions);
     } catch (err: any) {
       toast.error(err.message || "Failed to load exams data");
     } finally {
@@ -72,37 +73,59 @@ export function ExamsSection({ departments, getDeptName }: ExamsSectionProps) {
     }
     setSubmitting(true);
     try {
-      await api.exams.create({
-        departmentId: newExam.departmentId,
+      const data = {
         title: newExam.title.trim(),
         durationMinutes: Number(newExam.durationMinutes),
         instructions: newExam.instructions.trim(),
+        feedbackPolicy: newExam.feedbackPolicy,
         status: newExam.status,
         questionIds: newExam.selectedQuestionIds,
-      });
-      toast.success("Exam configured and published!");
+      };
+      if (editingId) await api.exams.update(editingId, data);
+      else await api.exams.create({ ...data, departmentId: newExam.departmentId });
+      toast.success(editingId ? "Exam updated" : "Exam created");
       setShowExamModal(false);
-      setNewExam({
-        departmentId: departments[0]?.id || "",
-        title: "",
-        durationMinutes: 60,
-        instructions: "Answer all questions. Time strictly enforced.",
-        status: "PUBLISHED",
-        selectedQuestionIds: [],
-      });
       loadExamsAndQuestions();
     } catch (err: any) {
-      toast.error(err.message || "Failed to create exam");
+      toast.error(err.message || "Failed to save exam");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const openNew = () => {
+    setEditingId(null);
+    setNewExam(emptyExam(departments[0]?.id));
+    setShowExamModal(true);
+  };
+
+  const openEdit = (exam: any) => {
+    // Archived questions are left out: they can no longer be part of an exam
+    const available = new Set(questions.map((q) => q.id));
+    setEditingId(exam.id);
+    setNewExam({
+      departmentId: exam.department.id,
+      title: exam.title,
+      durationMinutes: exam.durationMinutes,
+      instructions: exam.instructions ?? "",
+      feedbackPolicy: exam.feedbackPolicy,
+      status: exam.status,
+      selectedQuestionIds: exam.questionIds.filter((id: string) => available.has(id)),
+    });
+    setShowExamModal(true);
+  };
+
   const handleDeleteExam = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this exam configuration?")) return;
+    const confirmed = await ask({
+      title: "Delete this exam?",
+      description:
+        "Students can no longer start it. Anyone who already took it keeps their result.",
+      confirmLabel: "Delete exam",
+    });
+    if (confirmed === null) return;
     try {
-      await api.exams.delete(id);
-      toast.success("Exam deleted");
+      const { message } = await api.exams.delete(id);
+      toast.success(message);
       setExams((prev) => prev.filter((e) => e.id !== id));
     } catch (err: any) {
       toast.error(err.message || "Failed to delete exam");
@@ -110,13 +133,14 @@ export function ExamsSection({ departments, getDeptName }: ExamsSectionProps) {
   };
 
   const actionBtn = (
-    <button onClick={() => setShowExamModal(true)} className={btn.primary}>
+    <button onClick={openNew} className={btn.primary}>
       <Plus className="size-4" /> New Exam
     </button>
   );
 
   return (
     <>
+      {dialog}
       <PageHeader
         title="Timed Examinations"
         description="Configure exam durations, question sets, and evaluation policies."
@@ -133,7 +157,11 @@ export function ExamsSection({ departments, getDeptName }: ExamsSectionProps) {
             r: (r) => (
               <div>
                 <div className="font-medium">{r.title}</div>
-                <div className="text-xs text-muted-foreground">Policy: {r.feedbackPolicy}</div>
+                <div className="text-xs text-muted-foreground">
+                  {r.feedbackPolicy === "AFTER_EXAM_CLOSES"
+                    ? "Shows score only"
+                    : "Shows answers after submission"}
+                </div>
               </div>
             ),
           },
@@ -169,22 +197,31 @@ export function ExamsSection({ departments, getDeptName }: ExamsSectionProps) {
           },
           {
             h: "Status",
-            r: (r) => <StatusBadge status={r.status === "PUBLISHED" ? "Published" : "Draft"} />,
+            r: (r) => <StatusBadge status={statusLabel(r.status)} />,
           },
         ]}
         actions={(r) => (
-          <button
-            onClick={() => handleDeleteExam(r.id)}
-            className="rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-            title="Delete exam"
-          >
-            <Trash2 className="size-4" />
-          </button>
+          <>
+            <button
+              onClick={() => openEdit(r)}
+              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              title="Edit exam"
+            >
+              <Pencil className="size-4" />
+            </button>
+            <button
+              onClick={() => handleDeleteExam(r.id)}
+              className="rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+              title="Delete exam"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </>
         )}
       />
 
       <Modal
-        title="Configure Timed Exam"
+        title={editingId ? "Edit Exam" : "Configure Timed Exam"}
         isOpen={showExamModal}
         onClose={() => setShowExamModal(false)}
       >
@@ -205,8 +242,11 @@ export function ExamsSection({ departments, getDeptName }: ExamsSectionProps) {
               <label className="block text-xs font-semibold mb-1">Department</label>
               <select
                 value={newExam.departmentId}
-                onChange={(e) => setNewExam({ ...newExam, departmentId: e.target.value })}
+                onChange={(e) =>
+                  setNewExam({ ...newExam, departmentId: e.target.value, selectedQuestionIds: [] })
+                }
                 className={input}
+                disabled={editingId !== null}
                 required
               >
                 {departments.map((d) => (
@@ -238,6 +278,31 @@ export function ExamsSection({ departments, getDeptName }: ExamsSectionProps) {
               onChange={(e) => setNewExam({ ...newExam, instructions: e.target.value })}
               className={`${input} min-h-16 text-xs`}
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-semibold">
+              After submitting, show
+              <select
+                value={newExam.feedbackPolicy}
+                onChange={(e) => setNewExam({ ...newExam, feedbackPolicy: e.target.value })}
+                className={`${input} mt-1 font-normal`}
+              >
+                <option value="AFTER_SUBMISSION">Score and answers</option>
+                <option value="AFTER_EXAM_CLOSES">Score only</option>
+              </select>
+            </label>
+            <label className="block text-xs font-semibold">
+              Status
+              <select
+                value={newExam.status}
+                onChange={(e) => setNewExam({ ...newExam, status: e.target.value })}
+                className={`${input} mt-1 font-normal`}
+              >
+                <option value="PUBLISHED">Published</option>
+                <option value="DRAFT">Draft</option>
+              </select>
+            </label>
           </div>
 
           <div>
@@ -318,7 +383,7 @@ export function ExamsSection({ departments, getDeptName }: ExamsSectionProps) {
               disabled={submitting || newExam.selectedQuestionIds.length === 0}
               className={btn.primary}
             >
-              {submitting ? "Publishing..." : "Publish Exam"}
+              {submitting ? "Saving..." : editingId ? "Save Changes" : "Create Exam"}
             </button>
           </div>
         </form>
@@ -326,4 +391,3 @@ export function ExamsSection({ departments, getDeptName }: ExamsSectionProps) {
     </>
   );
 }
-

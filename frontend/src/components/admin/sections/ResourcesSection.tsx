@@ -1,10 +1,22 @@
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "../DataTable";
 import { Modal } from "../Modal";
 import { PageHeader, StatusBadge, btn, input } from "@/components/ui-kit";
+import { useAsk } from "@/components/use-ask";
 import { api } from "@/lib/api";
+import { statusLabel } from "@/lib/status-label";
+
+const emptyResource = (departmentId = "") => ({
+  title: "",
+  description: "",
+  topic: "",
+  departmentId,
+  accessLevel: "FREE",
+  status: "PUBLISHED",
+  file: null as File | null,
+});
 
 interface ResourcesSectionProps {
   departments: any[];
@@ -17,23 +29,15 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
   const [showResourceModal, setShowResourceModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const [newResource, setNewResource] = useState<{
-    title: string;
-    departmentId: string;
-    accessLevel: string;
-    file: File | null;
-  }>({
-    title: "",
-    departmentId: "",
-    accessLevel: "FREE",
-    file: null,
-  });
+  const [newResource, setNewResource] = useState(emptyResource);
+  /** The resource being edited, or null when uploading a new one */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const { ask, dialog } = useAsk();
 
   const loadResources = async () => {
     setLoading(true);
     try {
-      const res = await api.resources.list();
-      setResources(Array.isArray(res) ? res : res?.data || res?.resources || []);
+      setResources(await api.resources.listAll());
     } catch (err: any) {
       toast.error(err.message || "Failed to load resources");
     } finally {
@@ -53,37 +57,65 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
 
   const handleUploadResource = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newResource.title.trim() || !newResource.file) {
+    if (!newResource.title.trim() || (!editingId && !newResource.file)) {
       toast.error("Title and File are required");
       return;
     }
     setSubmitting(true);
     try {
-      const fd = new FormData();
-      fd.append("title", newResource.title.trim());
-      fd.append("departmentId", newResource.departmentId);
-      fd.append("accessLevel", newResource.accessLevel);
-      fd.append("file", newResource.file);
-
-      await api.resources.upload(fd);
-      toast.success("Resource uploaded successfully!");
+      const details = {
+        title: newResource.title.trim(),
+        description: newResource.description.trim(),
+        topic: newResource.topic.trim(),
+        accessLevel: newResource.accessLevel,
+        status: newResource.status,
+      };
+      if (editingId) {
+        await api.resources.update(editingId, details);
+      } else {
+        const fd = new FormData();
+        for (const [key, value] of Object.entries(details)) fd.append(key, value);
+        fd.append("departmentId", newResource.departmentId);
+        fd.append("file", newResource.file!);
+        await api.resources.upload(fd);
+      }
+      toast.success(editingId ? "Resource updated" : "Resource uploaded successfully!");
       setShowResourceModal(false);
-      setNewResource({
-        title: "",
-        departmentId: departments[0]?.id || "",
-        accessLevel: "FREE",
-        file: null,
-      });
       loadResources();
     } catch (err: any) {
-      toast.error(err.message || "Failed to upload resource");
+      toast.error(err.message || "Failed to save resource");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const openNew = () => {
+    setEditingId(null);
+    setNewResource(emptyResource(departments[0]?.id));
+    setShowResourceModal(true);
+  };
+
+  const openEdit = (resource: any) => {
+    setEditingId(resource.id);
+    setNewResource({
+      title: resource.title,
+      description: resource.description ?? "",
+      topic: resource.topic ?? "",
+      departmentId: resource.department.id,
+      accessLevel: resource.accessLevel,
+      status: resource.status,
+      file: null,
+    });
+    setShowResourceModal(true);
+  };
+
   const handleDeleteResource = async (id: string) => {
-    if (!confirm("Are you sure you want to remove this resource?")) return;
+    const confirmed = await ask({
+      title: "Delete this resource?",
+      description: "The file is deleted for everyone and cannot be restored.",
+      confirmLabel: "Delete resource",
+    });
+    if (confirmed === null) return;
     try {
       await api.resources.delete(id);
       toast.success("Resource deleted");
@@ -105,13 +137,14 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
   };
 
   const actionBtn = (
-    <button onClick={() => setShowResourceModal(true)} className={btn.primary}>
+    <button onClick={openNew} className={btn.primary}>
       <Plus className="size-4" /> Upload Resource
     </button>
   );
 
   return (
     <>
+      {dialog}
       <PageHeader
         title="Learning Resources"
         description="Upload lecture notes, past papers, worksheets, and study guides."
@@ -121,7 +154,7 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
       <DataTable
         rows={resources}
         loading={loading}
-        search={(r) => `${r.title} ${r.fileType ?? ""}`}
+        search={(r) => `${r.title} ${r.topic ?? ""}`}
         filters={{
           label: "Access",
           key: (r) => r.accessLevel,
@@ -133,9 +166,7 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
             r: (r) => (
               <div>
                 <div className="font-medium">{r.title}</div>
-                <div className="text-xs text-muted-foreground">
-                  {r.fileType ?? "Document"} · {Math.round((r.fileSizeBytes || 0) / 1024)} KB
-                </div>
+                <div className="text-xs text-muted-foreground">{r.topic || "General"}</div>
               </div>
             ),
           },
@@ -149,8 +180,13 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
           },
           {
             h: "Access Tier",
-            r: (r) => <StatusBadge status={r.accessLevel === "PAID" ? "Trial" : "Available"} />,
+            r: (r) => (
+              <span className="text-xs font-medium">
+                {r.accessLevel === "PAID" ? "Paid" : "Free"}
+              </span>
+            ),
           },
+          { h: "Status", r: (r) => <StatusBadge status={statusLabel(r.status)} /> },
           {
             h: "Uploaded",
             r: (r) => (
@@ -170,6 +206,13 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
               <Download className="size-4" />
             </button>
             <button
+              onClick={() => openEdit(r)}
+              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              title="Edit resource"
+            >
+              <Pencil className="size-4" />
+            </button>
+            <button
               onClick={() => handleDeleteResource(r.id)}
               className="rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
               title="Delete resource"
@@ -181,7 +224,7 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
       />
 
       <Modal
-        title="Upload Learning Resource"
+        title={editingId ? "Edit Resource" : "Upload Learning Resource"}
         isOpen={showResourceModal}
         onClose={() => setShowResourceModal(false)}
       >
@@ -204,6 +247,7 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
                 value={newResource.departmentId}
                 onChange={(e) => setNewResource({ ...newResource, departmentId: e.target.value })}
                 className={input}
+                disabled={editingId !== null}
                 required
               >
                 {departments.map((d) => (
@@ -225,26 +269,62 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
               </select>
             </div>
           </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">File Attachment (PDF, DOCX)</label>
-            <input
-              type="file"
-              onChange={(e) =>
-                setNewResource({
-                  ...newResource,
-                  file: e.target.files ? e.target.files[0] : null,
-                })
-              }
-              className={`${input} file:mr-2 file:rounded file:border-0 file:bg-brand file:px-2 file:py-1 file:text-xs file:text-brand-foreground cursor-pointer`}
-              required
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-semibold">
+              Topic
+              <input
+                value={newResource.topic}
+                onChange={(e) => setNewResource({ ...newResource, topic: e.target.value })}
+                maxLength={100}
+                className={`${input} mt-1 font-normal`}
+              />
+            </label>
+            <label className="block text-xs font-semibold">
+              Status
+              <select
+                value={newResource.status}
+                onChange={(e) => setNewResource({ ...newResource, status: e.target.value })}
+                className={`${input} mt-1 font-normal`}
+              >
+                <option value="PUBLISHED">Published</option>
+                <option value="DRAFT">Draft</option>
+                <option value="ARCHIVED">Archived</option>
+              </select>
+            </label>
           </div>
+          <label className="block text-xs font-semibold">
+            Description
+            <textarea
+              value={newResource.description}
+              onChange={(e) => setNewResource({ ...newResource, description: e.target.value })}
+              maxLength={2000}
+              className={`${input} mt-1 min-h-16 font-normal`}
+            />
+          </label>
+          {!editingId && (
+            <div>
+              <label className="block text-xs font-semibold mb-1">
+                File Attachment (PDF, DOCX)
+              </label>
+              <input
+                type="file"
+                onChange={(e) =>
+                  setNewResource({
+                    ...newResource,
+                    file: e.target.files?.[0] ?? null,
+                  })
+                }
+                className={`${input} file:mr-2 file:rounded file:border-0 file:bg-brand file:px-2 file:py-1 file:text-xs file:text-brand-foreground cursor-pointer`}
+                required
+              />
+            </div>
+          )}
           <div className="flex justify-end gap-2 border-t pt-4">
             <button type="button" onClick={() => setShowResourceModal(false)} className={btn.ghost}>
               Cancel
             </button>
             <button type="submit" disabled={submitting} className={btn.primary}>
-              {submitting ? "Uploading..." : "Upload Resource"}
+              {submitting ? "Saving..." : editingId ? "Save Changes" : "Upload Resource"}
             </button>
           </div>
         </form>
@@ -252,4 +332,3 @@ export function ResourcesSection({ departments, getDeptName }: ResourcesSectionP
     </>
   );
 }
-

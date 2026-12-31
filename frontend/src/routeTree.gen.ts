@@ -15,12 +15,15 @@ import { Route as ExamRouteImport } from './routes/exam'
 import { Route as ExamsRouteImport } from './routes/exams'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as MistakesRouteImport } from './routes/mistakes'
 import { Route as PaymentsRouteImport } from './routes/payments'
 import { Route as PracticeRouteImport } from './routes/practice'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ProgressRouteImport } from './routes/progress'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ResourcesRouteImport } from './routes/resources'
+import { Route as ResultsRouteImport } from './routes/results'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminSectionRouteImport } from './routes/admin.$section'
 
@@ -54,6 +57,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MistakesRoute = MistakesRouteImport.update({
+  id: '/mistakes',
+  path: '/mistakes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PaymentsRoute = PaymentsRouteImport.update({
   id: '/payments',
   path: '/payments',
@@ -69,6 +77,11 @@ const ProfileRoute = ProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProgressRoute = ProgressRouteImport.update({
+  id: '/progress',
+  path: '/progress',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
@@ -82,6 +95,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const ResourcesRoute = ResourcesRouteImport.update({
   id: '/resources',
   path: '/resources',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResultsRoute = ResultsRouteImport.update({
+  id: '/results',
+  path: '/results',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
@@ -102,12 +120,15 @@ export interface FileRoutesByFullPath {
   '/exams': typeof ExamsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/mistakes': typeof MistakesRoute
   '/payments': typeof PaymentsRoute
   '/practice': typeof PracticeRoute
   '/profile': typeof ProfileRoute
+  '/progress': typeof ProgressRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/resources': typeof ResourcesRoute
+  '/results': typeof ResultsRoute
   '/admin/$section': typeof AdminSectionRoute
   '/admin/': typeof AdminIndexRoute
 }
@@ -118,12 +139,15 @@ export interface FileRoutesByTo {
   '/exams': typeof ExamsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/mistakes': typeof MistakesRoute
   '/payments': typeof PaymentsRoute
   '/practice': typeof PracticeRoute
   '/profile': typeof ProfileRoute
+  '/progress': typeof ProgressRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/resources': typeof ResourcesRoute
+  '/results': typeof ResultsRoute
   '/admin/$section': typeof AdminSectionRoute
   '/admin': typeof AdminIndexRoute
 }
@@ -135,12 +159,15 @@ export interface FileRoutesById {
   '/exams': typeof ExamsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/login': typeof LoginRoute
+  '/mistakes': typeof MistakesRoute
   '/payments': typeof PaymentsRoute
   '/practice': typeof PracticeRoute
   '/profile': typeof ProfileRoute
+  '/progress': typeof ProgressRoute
   '/register': typeof RegisterRoute
   '/reset-password': typeof ResetPasswordRoute
   '/resources': typeof ResourcesRoute
+  '/results': typeof ResultsRoute
   '/admin/$section': typeof AdminSectionRoute
   '/admin/': typeof AdminIndexRoute
 }
@@ -153,12 +180,15 @@ export interface FileRouteTypes {
     | '/exams'
     | '/forgot-password'
     | '/login'
+    | '/mistakes'
     | '/payments'
     | '/practice'
     | '/profile'
+    | '/progress'
     | '/register'
     | '/reset-password'
     | '/resources'
+    | '/results'
     | '/admin/$section'
     | '/admin/'
   fileRoutesByTo: FileRoutesByTo
@@ -169,12 +199,15 @@ export interface FileRouteTypes {
     | '/exams'
     | '/forgot-password'
     | '/login'
+    | '/mistakes'
     | '/payments'
     | '/practice'
     | '/profile'
+    | '/progress'
     | '/register'
     | '/reset-password'
     | '/resources'
+    | '/results'
     | '/admin/$section'
     | '/admin'
   id:
@@ -185,12 +218,15 @@ export interface FileRouteTypes {
     | '/exams'
     | '/forgot-password'
     | '/login'
+    | '/mistakes'
     | '/payments'
     | '/practice'
     | '/profile'
+    | '/progress'
     | '/register'
     | '/reset-password'
     | '/resources'
+    | '/results'
     | '/admin/$section'
     | '/admin/'
   fileRoutesById: FileRoutesById
@@ -202,12 +238,15 @@ export interface RootRouteChildren {
   ExamsRoute: typeof ExamsRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   LoginRoute: typeof LoginRoute
+  MistakesRoute: typeof MistakesRoute
   PaymentsRoute: typeof PaymentsRoute
   PracticeRoute: typeof PracticeRoute
   ProfileRoute: typeof ProfileRoute
+  ProgressRoute: typeof ProgressRoute
   RegisterRoute: typeof RegisterRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ResourcesRoute: typeof ResourcesRoute
+  ResultsRoute: typeof ResultsRoute
   AdminSectionRoute: typeof AdminSectionRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -256,6 +295,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mistakes': {
+      id: '/mistakes'
+      path: '/mistakes'
+      fullPath: '/mistakes'
+      preLoaderRoute: typeof MistakesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/payments': {
       id: '/payments'
       path: '/payments'
@@ -277,6 +323,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/progress': {
+      id: '/progress'
+      path: '/progress'
+      fullPath: '/progress'
+      preLoaderRoute: typeof ProgressRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/register': {
       id: '/register'
       path: '/register'
@@ -296,6 +349,13 @@ declare module '@tanstack/react-router' {
       path: '/resources'
       fullPath: '/resources'
       preLoaderRoute: typeof ResourcesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/results': {
+      id: '/results'
+      path: '/results'
+      fullPath: '/results'
+      preLoaderRoute: typeof ResultsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/': {
@@ -322,12 +382,15 @@ const rootRouteChildren: RootRouteChildren = {
   ExamsRoute: ExamsRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   LoginRoute: LoginRoute,
+  MistakesRoute: MistakesRoute,
   PaymentsRoute: PaymentsRoute,
   PracticeRoute: PracticeRoute,
   ProfileRoute: ProfileRoute,
+  ProgressRoute: ProgressRoute,
   RegisterRoute: RegisterRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ResourcesRoute: ResourcesRoute,
+  ResultsRoute: ResultsRoute,
   AdminSectionRoute: AdminSectionRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

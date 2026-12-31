@@ -9,7 +9,33 @@ export interface PendingPayment {
   department: { name: string } | null;
 }
 
+export interface AccessPackage {
+  id: string;
+  name: string;
+  price: string;
+  currency: string;
+  scope: "ALL_DEPARTMENTS" | "DEPARTMENT";
+  durationDays: number | null;
+  status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+}
+
 export const paymentsApi = {
+  /** Admin: includes drafts and archived packages. */
+  listAllPackages(): Promise<AccessPackage[]> {
+    return request("/payments/admin/packages");
+  },
+
+  createPackage(data: Record<string, unknown>): Promise<AccessPackage> {
+    return request("/payments/admin/packages", { method: "POST", body: JSON.stringify(data) });
+  },
+
+  updatePackage(id: string, data: Record<string, unknown>): Promise<AccessPackage> {
+    return request(`/payments/admin/packages/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
   async getInstructions(): Promise<any[]> {
     return request("/payments/instructions");
   },
@@ -75,4 +101,3 @@ export const paymentsApi = {
     });
   },
 };
-

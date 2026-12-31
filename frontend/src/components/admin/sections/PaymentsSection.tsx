@@ -4,10 +4,12 @@ import { toast } from "sonner";
 import { DataTable } from "../DataTable";
 import { Modal } from "../Modal";
 import { PageHeader, StatusBadge, btn } from "@/components/ui-kit";
+import { useAsk } from "@/components/use-ask";
 import { api } from "@/lib/api";
 import { paymentAccess } from "@/lib/payment-access";
 
 export function PaymentsSection() {
+  const { ask, dialog } = useAsk();
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [previewReceiptUrl, setPreviewReceiptUrl] = useState<string | null>(null);
@@ -15,8 +17,7 @@ export function PaymentsSection() {
   const loadPayments = async () => {
     setLoading(true);
     try {
-      const res = await api.payments.listAdminPayments();
-      setPayments(Array.isArray(res) ? res : res?.data || res?.payments || []);
+      setPayments(await api.payments.listAdminPayments());
     } catch (err: any) {
       toast.error(err.message || "Failed to load payments");
     } finally {
@@ -39,7 +40,12 @@ export function PaymentsSection() {
   };
 
   const handleRejectPayment = async (id: string) => {
-    const reason = prompt("Enter rejection reason for the candidate:", "Receipt illegible");
+    const reason = await ask({
+      title: "Reject this payment?",
+      description: "The student sees your reason and can submit a new receipt.",
+      confirmLabel: "Reject payment",
+      reasonLabel: "Reason",
+    });
     if (reason === null) return; // Cancelled
     try {
       await api.payments.reject(id, reason);
@@ -86,6 +92,22 @@ export function PaymentsSection() {
           key: (r) => r.status,
           options: ["PENDING", "APPROVED", "REJECTED"],
         }}
+        exportAs={{
+          name: "payments",
+          columns: [
+            ["Reference", (r) => r.transactionRef],
+            ["Student", (r) => r.user?.fullName],
+            ["Email", (r) => r.user?.email],
+            ["Package", (r) => r.package?.name],
+            ["Unlocks", (r) => paymentAccess(r)],
+            ["Amount (ETB)", (r) => Number(r.amount)],
+            ["Channel", (r) => r.channel],
+            ["Status", (r) => r.status],
+            ["Submitted", (r) => r.createdAt],
+            ["Reviewed by", (r) => r.reviewedBy?.fullName],
+            ["Note", (r) => r.decisionNote],
+          ],
+        }}
         cols={[
           {
             h: "Reference",
@@ -111,9 +133,7 @@ export function PaymentsSection() {
           {
             h: "Amount",
             r: (r) => (
-              <span className="font-semibold text-xs">
-                {Number(r.amount).toLocaleString()} ETB
-              </span>
+              <span className="font-semibold text-xs">{Number(r.amount).toLocaleString()} ETB</span>
             ),
           },
           {
@@ -164,11 +184,8 @@ export function PaymentsSection() {
         )}
       />
 
-      <Modal
-        title="Candidate Receipt Preview"
-        isOpen={!!previewReceiptUrl}
-        onClose={closeReceipt}
-      >
+      {dialog}
+      <Modal title="Candidate Receipt Preview" isOpen={!!previewReceiptUrl} onClose={closeReceipt}>
         <div className="space-y-4">
           {previewReceiptUrl && (
             <div className="overflow-hidden rounded-lg border bg-muted/20 text-center">
@@ -197,4 +214,3 @@ export function PaymentsSection() {
     </>
   );
 }
-

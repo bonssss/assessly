@@ -3,19 +3,21 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "../DataTable";
 import { PageHeader, StatusBadge, btn } from "@/components/ui-kit";
+import { useAsk } from "@/components/use-ask";
 import { api } from "@/lib/api";
+import { statusLabel } from "@/lib/status-label";
 import { useAuth } from "@/lib/auth-context";
 
 export function StudentsSection() {
   const { user } = useAuth();
+  const { ask, dialog } = useAsk();
   const [students, setStudents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   const loadStudents = async () => {
     setLoading(true);
     try {
-      const res = await api.admin.listUsers({ limit: 100 });
-      setStudents(Array.isArray(res) ? res : res?.data || res?.users || []);
+      setStudents(await api.admin.listAllUsers());
     } catch (err: any) {
       toast.error(err.message || "Failed to load students");
     } finally {
@@ -46,12 +48,12 @@ export function StudentsSection() {
 
   const handleToggleUserRole = async (userItem: any) => {
     const nextRole = userItem.role === "STUDENT" ? "ADMIN" : "STUDENT";
-    if (
-      !confirm(
-        `Are you sure you want to change ${userItem.fullName}'s role from ${userItem.role} to ${nextRole}?`,
-      )
-    )
-      return;
+    const confirmed = await ask({
+      title: "Change this role?",
+      description: `${userItem.fullName} will change from ${userItem.role} to ${nextRole}.`,
+      confirmLabel: "Change role",
+    });
+    if (confirmed === null) return;
     try {
       await api.admin.updateUserRole(userItem.id, nextRole);
       toast.success(`Role updated to ${nextRole}`);
@@ -69,6 +71,7 @@ export function StudentsSection() {
 
   return (
     <>
+      {dialog}
       <PageHeader
         title="Student Directory"
         description="Manage registered candidate accounts, access levels, and trial quotas."
@@ -83,6 +86,19 @@ export function StudentsSection() {
           label: "Statuses",
           key: (r) => r.status,
           options: ["ACTIVE", "SUSPENDED"],
+        }}
+        exportAs={{
+          name: "students",
+          columns: [
+            ["Name", (r) => r.fullName],
+            ["Email", (r) => r.email],
+            ["Role", (r) => r.role],
+            ["Status", (r) => r.status],
+            ["Departments", (r) => r.departments?.map((d: any) => d.code).join(", ")],
+            ["Credits used", (r) => r.trialUsage?.usedCount ?? 0],
+            ["Active passes", (r) => r.activeEntitlementsCount],
+            ["Registered", (r) => r.createdAt],
+          ],
         }}
         cols={[
           {
@@ -121,7 +137,7 @@ export function StudentsSection() {
           },
           {
             h: "Status",
-            r: (r) => <StatusBadge status={r.status === "ACTIVE" ? "Active" : "Rejected"} />,
+            r: (r) => <StatusBadge status={statusLabel(r.status)} />,
           },
           {
             h: "Registered",

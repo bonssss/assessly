@@ -23,8 +23,9 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<ApiUser | null>(() => authStorage.getUser());
-  const [token, setToken] = useState<string | null>(() => authStorage.getToken());
+  // Empty at first, like the page the server renders; the stored login is read in the effect below
+  const [user, setUser] = useState<ApiUser | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const refreshMe = async () => {
@@ -56,6 +57,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       toast.error("Your session has ended. Please log in again.", { id: "session-ended" });
     };
     window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    setUser(authStorage.getUser());
+    setToken(authStorage.getToken());
     refreshMe();
     return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
   }, []);

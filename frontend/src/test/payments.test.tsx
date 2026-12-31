@@ -67,17 +67,18 @@ it("shows a locally stored receipt by fetching it with the auth header", async (
   expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:receipt");
 });
 
-it("does not reject the payment when the reason prompt is cancelled", async () => {
+it("rejects a payment only after a reason is given", async () => {
   fetchMock.mockImplementation(async () => reply([pending]));
-  const prompt = vi.fn((): string | null => null);
-  vi.stubGlobal("prompt", prompt);
   render(<PaymentsSection />);
 
   fireEvent.click(await screen.findByText("Reject"));
-  expect(prompt).toHaveBeenCalled();
+  fireEvent.click(await screen.findByText("Cancel"));
   expect(fetchMock).toHaveBeenCalledTimes(1);
 
-  prompt.mockReturnValue("blurry");
-  fireEvent.click(screen.getByText("Reject"));
+  fireEvent.click(await screen.findByText("Reject"));
+  expect(await screen.findByText("Reject payment")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "blurry" } });
+  fireEvent.click(screen.getByText("Reject payment"));
   await waitFor(() => expect(fetchMock.mock.calls[1]?.[0]).toContain("/payments/p1/reject"));
+  expect(JSON.parse(fetchMock.mock.calls[1]![1].body)).toEqual({ decisionNote: "blurry" });
 });

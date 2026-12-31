@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { AdminShell } from "@/components/AdminShell";
 import { PageHeader, Section, Stat, StatusBadge, btn, td, th } from "@/components/ui-kit";
 import { AdminAnalyticsChart } from "@/components/AdminAnalyticsChart";
+import { useAsk } from "@/components/use-ask";
 import { api } from "@/lib/api";
 import type { PendingPayment } from "@/lib/api/payments.api";
 import { paymentAccess } from "@/lib/payment-access";
@@ -25,6 +26,7 @@ function AdminDashboardComponent() {
   const { user, isAdmin, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
 
+  const { ask, dialog } = useAsk();
   const [loading, setLoading] = useState(true);
   const [kpis, setKpis] = useState<any>(null);
   const [departments, setDepartments] = useState<any[]>([]);
@@ -78,7 +80,12 @@ function AdminDashboardComponent() {
   };
 
   const handleReject = async (paymentId: string) => {
-    const reason = prompt("Enter rejection reason for the student:", "Receipt illegible");
+    const reason = await ask({
+      title: "Reject this payment?",
+      description: "The student sees your reason and can submit a new receipt.",
+      confirmLabel: "Reject payment",
+      reasonLabel: "Reason",
+    });
     if (reason === null) return; // Cancelled
     try {
       await api.payments.reject(paymentId, reason);
@@ -91,6 +98,7 @@ function AdminDashboardComponent() {
 
   return (
     <AdminShell>
+      {dialog}
       <PageHeader
         title="System Overview"
         description="Real-time KPI metrics, revenue telemetry, and pending verification queue"

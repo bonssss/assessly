@@ -7,6 +7,8 @@ import { examsApi } from "./api/exams.api";
 import { entitlementsApi } from "./api/entitlements.api";
 import { paymentsApi } from "./api/payments.api";
 import { resourcesApi } from "./api/resources.api";
+import { insightsApi } from "./api/insights.api";
+import { notificationsApi } from "./api/notifications.api";
 import { adminApi } from "./api/admin.api";
 
 export { authStorage, request, type ApiUser, type AuthResponse };
@@ -20,5 +22,7 @@ export const api = {
   entitlements: entitlementsApi,
   payments: paymentsApi,
   resources: resourcesApi,
+  insights: insightsApi,
+  notifications: notificationsApi,
   admin: adminApi,
 };

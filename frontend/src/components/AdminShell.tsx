@@ -6,6 +6,8 @@ import {
   CreditCard,
   FileQuestion,
   LayoutDashboard,
+  Package,
+  ScrollText,
   Settings,
   Users,
 } from "lucide-react";
@@ -26,8 +28,10 @@ const nav: NavItem[] = [
   createNavItem("resources", "Resources", BookOpen),
   createNavItem("students", "Students", Users),
   createNavItem("payments", "Payments", CreditCard),
+  createNavItem("packages", "Packages", Package),
   createNavItem("exams", "Exams", ClipboardList),
   createNavItem("reports", "Reports", BarChart3),
+  createNavItem("audit", "Audit Log", ScrollText),
   createNavItem("settings", "Settings", Settings),
 ];
 

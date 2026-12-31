@@ -1,4 +1,5 @@
-import { request } from "./client";
+import { request, requestPage, type Page } from "./client";
+import { MAX_PAGE_SIZE, listAll } from "./list-all";
 
 interface PayoutAccount {
   accountNumber: string;
@@ -34,13 +35,17 @@ export const adminApi = {
     });
   },
 
-  async listAuditLogs(params?: { page?: number; limit?: number; action?: string }): Promise<any> {
+  async listAuditLogs(params?: {
+    page?: number;
+    limit?: number;
+    action?: string;
+  }): Promise<Page<any>> {
     const search = new URLSearchParams();
     if (params?.page) search.set("page", String(params.page));
     if (params?.limit) search.set("limit", String(params.limit));
     if (params?.action) search.set("action", params.action);
     const queryStr = search.toString();
-    return request(`/admin/audit-logs${queryStr ? `?${queryStr}` : ""}`);
+    return requestPage(`/admin/audit-logs${queryStr ? `?${queryStr}` : ""}`);
   },
 
   async listUsers(params?: {
@@ -48,14 +53,21 @@ export const adminApi = {
     limit?: number;
     q?: string;
     role?: string;
-  }): Promise<any> {
+  }): Promise<Page<any>> {
     const search = new URLSearchParams();
     if (params?.page) search.set("page", String(params.page));
     if (params?.limit) search.set("limit", String(params.limit));
     if (params?.q) search.set("q", params.q);
     if (params?.role) search.set("role", params.role);
     const queryStr = search.toString();
-    return request(`/admin/users${queryStr ? `?${queryStr}` : ""}`);
+    return requestPage(`/admin/users${queryStr ? `?${queryStr}` : ""}`);
+  },
+
+  listAllUsers(): Promise<any[]> {
+    return listAll(async (page) => {
+      const { data, pagination } = await adminApi.listUsers({ page, limit: MAX_PAGE_SIZE });
+      return { items: data, total: pagination.total };
+    });
   },
 
   async updateUserRole(userId: string, role: string): Promise<any> {

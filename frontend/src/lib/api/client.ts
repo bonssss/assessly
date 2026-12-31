@@ -57,8 +57,7 @@ function endSession(rejectedToken: string) {
   window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
 }
 
-// Generic Request Wrapper
-export async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function send(endpoint: string, options: RequestInit): Promise<any> {
   const token = authStorage.getToken();
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string>),
@@ -89,5 +88,21 @@ export async function request<T>(endpoint: string, options: RequestInit = {}): P
     throw error;
   }
 
+  return json;
+}
+
+// Generic Request Wrapper
+export async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const json = await send(endpoint, options);
   return (json.data !== undefined ? json.data : json) as T;
+}
+
+export interface Page<T> {
+  data: T[];
+  pagination: { total: number; totalPages: number };
+}
+
+/** For lists that send the page count next to `data`, which `request` would leave out. */
+export function requestPage<T>(endpoint: string): Promise<Page<T>> {
+  return send(endpoint, {});
 }

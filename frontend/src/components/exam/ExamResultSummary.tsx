@@ -1,18 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import {
-  Check,
-  CheckCircle2,
-  Lightbulb,
-  RotateCcw,
-  X,
-  XCircle,
-} from "lucide-react";
+import { Check, CheckCircle2, Lightbulb, RotateCcw, X, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ExamResultSummaryProps {
   examTitle: string;
   result: any;
-  onRetake: () => void;
+  /** Left out when looking back at an earlier attempt. */
+  onRetake?: () => void;
 }
 
 export function ExamResultSummary({ examTitle, result, onRetake }: ExamResultSummaryProps) {
@@ -34,7 +28,8 @@ export function ExamResultSummary({ examTitle, result, onRetake }: ExamResultSum
                 {examTitle}
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Completed & graded on {new Date().toLocaleDateString()}
+                Completed & graded on{" "}
+                {new Date(result.submittedAt ?? Date.now()).toLocaleDateString()}
               </p>
             </div>
 
@@ -93,17 +88,26 @@ export function ExamResultSummary({ examTitle, result, onRetake }: ExamResultSum
           {/* Action Buttons */}
           <div className="pt-6 flex flex-wrap items-center justify-between gap-3">
             <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={onRetake}
-                className="rounded-full bg-[#4ade80] hover:bg-[#22c55e] text-white px-5 py-2.5 text-xs font-bold shadow-md shadow-emerald-500/20 transition-all hover:scale-105 active:scale-95 cursor-pointer flex items-center gap-2"
-              >
-                <RotateCcw className="size-4" />
-                <span>Retake Exam (New Random Questions)</span>
-              </button>
+              {onRetake && (
+                <button
+                  type="button"
+                  onClick={onRetake}
+                  className="rounded-full bg-[#4ade80] hover:bg-[#22c55e] text-white px-5 py-2.5 text-xs font-bold shadow-md shadow-emerald-500/20 transition-all hover:scale-105 active:scale-95 cursor-pointer flex items-center gap-2"
+                >
+                  <RotateCcw className="size-4" />
+                  <span>Retake Exam (New Random Questions)</span>
+                </button>
+              )}
             </div>
 
             <div className="flex gap-2">
+              <Link
+                to="/results"
+                search={{}}
+                className="rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors"
+              >
+                Past Results
+              </Link>
               <Link
                 to="/exams"
                 className="rounded-full border border-slate-200 bg-white hover:bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors"
@@ -119,6 +123,12 @@ export function ExamResultSummary({ examTitle, result, onRetake }: ExamResultSum
             </div>
           </div>
         </div>
+
+        {reviewList.length === 0 && (
+          <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
+            This exam shows your score only, without the answers.
+          </p>
+        )}
 
         {/* Question-by-Question Review with Explanations */}
         {reviewList.length > 0 && (
@@ -258,4 +268,3 @@ export function ExamResultSummary({ examTitle, result, onRetake }: ExamResultSum
     </div>
   );
 }
-

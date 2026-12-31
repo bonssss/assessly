@@ -1,21 +1,42 @@
-import { Plus } from "lucide-react";
-import { useState } from "react";
+import { Pencil, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "../DataTable";
 import { Modal } from "../Modal";
 import { PageHeader, StatusBadge, btn, input } from "@/components/ui-kit";
 import { api } from "@/lib/api";
+import { statusLabel } from "@/lib/status-label";
+
+const EMPTY = { id: "", code: "", name: "", description: "", status: "ACTIVE" };
 
 interface DepartmentsSectionProps {
-  departments: any[];
-  loading: boolean;
+  /** Lets the other screens refresh their department lists. */
   onRefresh: () => void;
 }
 
-export function DepartmentsSection({ departments, loading, onRefresh }: DepartmentsSectionProps) {
+export function DepartmentsSection({ onRefresh }: DepartmentsSectionProps) {
+  // Loaded here because this screen also shows archived departments
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [showDeptModal, setShowDeptModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [newDept, setNewDept] = useState({ code: "", name: "", description: "" });
+  const [newDept, setNewDept] = useState(EMPTY);
+
+  const load = () =>
+    api.departments
+      .listAll()
+      .then(setDepartments)
+      .catch((err) => toast.error(err.message || "Failed to load departments"))
+      .finally(() => setLoading(false));
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const open = (department: typeof EMPTY) => {
+    setNewDept(department);
+    setShowDeptModal(true);
+  };
 
   const handleCreateDepartment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,24 +46,25 @@ export function DepartmentsSection({ departments, loading, onRefresh }: Departme
     }
     setSubmitting(true);
     try {
-      await api.departments.create({
-        code: newDept.code.trim().toUpperCase(),
-        name: newDept.name.trim(),
-        description: newDept.description.trim() || undefined,
-      });
-      toast.success(`Department ${newDept.name} created!`);
+      const details = { name: newDept.name.trim(), description: newDept.description.trim() };
+      if (newDept.id) {
+        await api.departments.update(newDept.id, { ...details, status: newDept.status });
+      } else {
+        await api.departments.create({ ...details, code: newDept.code.trim().toUpperCase() });
+      }
+      toast.success(`Department ${details.name} saved`);
       setShowDeptModal(false);
-      setNewDept({ code: "", name: "", description: "" });
+      load();
       onRefresh();
     } catch (err: any) {
-      toast.error(err.message || "Failed to create department");
+      toast.error(err.message || "Failed to save department");
     } finally {
       setSubmitting(false);
     }
   };
 
   const actionBtn = (
-    <button onClick={() => setShowDeptModal(true)} className={btn.primary}>
+    <button onClick={() => open(EMPTY)} className={btn.primary}>
       <Plus className="size-4" /> New Department
     </button>
   );
@@ -84,12 +106,21 @@ export function DepartmentsSection({ departments, loading, onRefresh }: Departme
             h: "Exams",
             r: (r) => <span>{r._count?.exams ?? "—"}</span>,
           },
-          { h: "Status", r: () => <StatusBadge status="Active" /> },
+          { h: "Status", r: (r) => <StatusBadge status={statusLabel(r.status)} /> },
         ]}
+        actions={(r) => (
+          <button
+            onClick={() => open({ ...r, description: r.description ?? "" })}
+            className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            title="Edit department"
+          >
+            <Pencil className="size-4" />
+          </button>
+        )}
       />
 
       <Modal
-        title="Add Academic Department"
+        title={newDept.id ? "Edit Department" : "Add Academic Department"}
         isOpen={showDeptModal}
         onClose={() => setShowDeptModal(false)}
       >
@@ -101,6 +132,7 @@ export function DepartmentsSection({ departments, loading, onRefresh }: Departme
               value={newDept.code}
               onChange={(e) => setNewDept({ ...newDept, code: e.target.value })}
               placeholder="e.g. CS, EE, MED, LAW"
+              disabled={newDept.id !== ""}
               className={input}
               required
             />
@@ -125,12 +157,25 @@ export function DepartmentsSection({ departments, loading, onRefresh }: Departme
               className={`${input} min-h-20 text-xs`}
             />
           </div>
+          {newDept.id && (
+            <label className="block text-xs font-semibold">
+              Status
+              <select
+                value={newDept.status}
+                onChange={(e) => setNewDept({ ...newDept, status: e.target.value })}
+                className={`${input} mt-1 font-normal`}
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="ARCHIVED">Archived (new students cannot join)</option>
+              </select>
+            </label>
+          )}
           <div className="flex justify-end gap-2 border-t pt-4">
             <button type="button" onClick={() => setShowDeptModal(false)} className={btn.ghost}>
               Cancel
             </button>
             <button type="submit" disabled={submitting} className={btn.primary}>
-              {submitting ? "Creating..." : "Create Department"}
+              {submitting ? "Saving..." : "Save Department"}
             </button>
           </div>
         </form>
@@ -138,4 +183,3 @@ export function DepartmentsSection({ departments, loading, onRefresh }: Departme
     </>
   );
 }
-

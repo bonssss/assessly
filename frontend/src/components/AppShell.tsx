@@ -1,7 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
-import { Bell, LogOut, Menu, Search } from "lucide-react";
+import { LogOut, Menu } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { NotificationBell } from "./NotificationBell";
+import { QuickSearch } from "./QuickSearch";
 import { Logo } from "./ui-kit";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth-context";
@@ -93,20 +95,9 @@ export function AppShell({
           <button className="md:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu className="size-5" />
           </button>
-          <div className="relative hidden max-w-sm flex-1 sm:block">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              placeholder="Search…"
-              className="w-full rounded-md border bg-background py-1.5 pl-9 pr-3 text-sm outline-none focus:border-brand"
-            />
-          </div>
+          <QuickSearch nav={nav} isStudent={userRole === "STUDENT"} />
           <div className="ml-auto flex items-center gap-4">
-            <button
-              aria-label="Notifications"
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <Bell className="size-5" />
-            </button>
+            {authUser && <NotificationBell userId={authUser.id} />}
             <div className="flex items-center gap-2">
               <span className="grid size-8 place-items-center rounded-full bg-accent text-xs font-semibold text-primary">
                 {initials}
