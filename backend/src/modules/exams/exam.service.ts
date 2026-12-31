@@ -12,6 +12,7 @@ import type {
   CreateExamInput,
   UpdateExamInput,
   SubmitExamAttemptInput,
+  SaveExamAnswersInput,
   ListExamsQuery,
 } from "./exam.schema.js";
 
@@ -309,6 +310,13 @@ export class ExamService {
    */
   async startExamAttempt(userId: string, examId: string) {
     return this.attemptService.startExamAttempt(userId, examId);
+  }
+
+  /**
+   * Student: Save answers while the exam is running
+   */
+  async saveExamAnswers(userId: string, attemptId: string, data: SaveExamAnswersInput) {
+    return this.attemptService.saveExamAnswers(userId, attemptId, data);
   }
 
   /**

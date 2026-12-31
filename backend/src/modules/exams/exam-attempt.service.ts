@@ -1,11 +1,19 @@
+import { createHash } from "node:crypto";
 import prisma from "../../prisma.js";
 import { AttemptStatus } from "@prisma/client";
 import {
   BadRequestError,
+  ConflictError,
   NotFoundError,
   ForbiddenError,
 } from "../../common/errors/app-error.js";
+import type { SaveExamAnswersInput } from "./exam.schema.js";
+import { SUBMISSION_GRACE_MS } from "./exam-scoring.service.js";
 import { assertTrialCreditCovered, takeTrialCredit } from "../entitlements/trial-credit.js";
+
+/** Shuffled differently for each attempt, but the same every time that attempt is opened. */
+const questionOrderKey = (attemptId: string, questionId: string): string =>
+  createHash("sha256").update(`${attemptId}:${questionId}`).digest("hex");
 
 /** Rolls back a start that lost the race to a simultaneous start of the same exam. */
 class AttemptAlreadyStartedError extends Error {}
@@ -108,6 +116,7 @@ export class ExamAttemptService {
       difficulty: any;
       marks: number;
       options: any[];
+      selectedOptionId?: string | null;
     }> = [];
 
     if (existingAttempt) {
@@ -130,6 +139,7 @@ export class ExamAttemptService {
           difficulty: a.question.difficulty,
           marks: Number(a.question.marks || 1),
           options: a.question.options,
+          selectedOptionId: a.selectedOptionId,
         }));
       }
     }
@@ -249,10 +259,16 @@ export class ExamAttemptService {
     const deadlineTime = attempt.deadlineAt ? new Date(attempt.deadlineAt).getTime() : 0;
     const remainingSeconds = Math.max(0, Math.floor((deadlineTime - now.getTime()) / 1000));
 
+    const attemptId = attempt.id;
+    selectedQuestions.sort((a, b) =>
+      questionOrderKey(attemptId, a.id) < questionOrderKey(attemptId, b.id) ? -1 : 1
+    );
+
     // 4. SANITIZE QUESTIONS: Strip correct answer keys and explanations before submission (AC-09)
     const sanitizedQuestions = selectedQuestions.map((q, index) => ({
       sequence: index + 1,
       marks: q.marks,
+      selectedOptionId: q.selectedOptionId ?? null,
       question: {
         id: q.id,
         body: q.body,
@@ -281,58 +297,124 @@ export class ExamAttemptService {
   }
 
   /**
+   * Student: Save answers while the exam is running, so they survive a closed tab.
+   * Nothing is graded here, and nothing about correctness is returned.
+   */
+  async saveExamAnswers(userId: string, attemptId: string, data: SaveExamAnswersInput) {
+    const attempt = await prisma.examAttempt.findUnique({
+      where: { id: attemptId },
+      select: { userId: true, deadlineAt: true },
+    });
+
+    if (!attempt) {
+      throw new NotFoundError("Exam attempt record not found");
+    }
+    if (attempt.userId !== userId) {
+      throw new ForbiddenError("You are not authorized to change this exam attempt");
+    }
+    if (attempt.deadlineAt && Date.now() > attempt.deadlineAt.getTime() + SUBMISSION_GRACE_MS) {
+      throw new ConflictError("The time for this exam is over");
+    }
+
+    const selections = new Map(data.answers.map((a) => [a.questionId, a.selectedOptionId]));
+
+    const saved = await prisma.$transaction(
+      async (tx) => {
+        // Locks the attempt, so a save can never change answers that are being or have been graded
+        const open = await tx.examAttempt.updateMany({
+          where: { id: attemptId, status: "IN_PROGRESS" },
+          data: { updatedAt: new Date() },
+        });
+        if (open.count === 0) {
+          throw new ConflictError("This exam has already been submitted");
+        }
+
+        const rows = await tx.studentAnswer.findMany({
+          where: { attemptId, questionId: { in: [...selections.keys()] } },
+          select: {
+            id: true,
+            questionId: true,
+            selectedOptionId: true,
+            question: { select: { options: { select: { id: true } } } },
+          },
+        });
+
+        let accepted = 0;
+        for (const row of rows) {
+          const selectedOptionId = selections.get(row.questionId) ?? null;
+          const isValid =
+            selectedOptionId === null ||
+            row.question.options.some((option) => option.id === selectedOptionId);
+          if (!isValid) continue;
+
+          accepted++;
+          if (row.selectedOptionId !== selectedOptionId) {
+            await tx.studentAnswer.update({ where: { id: row.id }, data: { selectedOptionId } });
+          }
+        }
+        return accepted;
+      },
+      { timeout: 15_000 }
+    );
+
+    return { attemptId, saved };
+  }
+
+  /**
    * Background Worker / Auto-Timeout: Automatically close and grade attempts whose deadline has passed (FR-EXAM-08)
    */
   async closeExpiredAttempts(): Promise<number> {
-    const graceBufferMs = 30 * 1000;
-    const threshold = new Date(Date.now() - graceBufferMs);
-
     const expiredAttempts = await prisma.examAttempt.findMany({
       where: {
         status: AttemptStatus.IN_PROGRESS,
-        deadlineAt: { lt: threshold },
+        deadlineAt: { lt: new Date(Date.now() - SUBMISSION_GRACE_MS) },
       },
-      include: {
-        answers: {
-          include: {
-            question: {
-              include: { options: true },
-            },
-          },
-        },
-      },
+      select: { id: true, deadlineAt: true },
     });
 
-    if (expiredAttempts.length === 0) return 0;
-
+    let closed = 0;
     for (const attempt of expiredAttempts) {
-      let totalScore = 0;
-      for (const ans of attempt.answers) {
-        if (ans.selectedOptionId && ans.question) {
-          const correctOption = ans.question.options.find((opt) => opt.isCorrect);
-          const isCorrect = Boolean(correctOption && ans.selectedOptionId === correctOption.id);
-          const questionMarks = Number(ans.question.marks || 1);
-          const awardedMarks = isCorrect ? questionMarks : 0;
-          totalScore += awardedMarks;
-
-          await prisma.studentAnswer.update({
-            where: { id: ans.id },
-            data: { isCorrect, awardedMarks },
+      const didClose = await prisma.$transaction(
+        async (tx) => {
+          // Skip attempts that were submitted, or closed by another sweep, in the meantime
+          const claimed = await tx.examAttempt.updateMany({
+            where: { id: attempt.id, status: AttemptStatus.IN_PROGRESS },
+            data: {
+              status: AttemptStatus.TIMED_OUT,
+              submittedAt: attempt.deadlineAt || new Date(),
+            },
           });
-        }
-      }
+          if (claimed.count === 0) return false;
 
-      await prisma.examAttempt.update({
-        where: { id: attempt.id },
-        data: {
-          status: AttemptStatus.TIMED_OUT,
-          submittedAt: attempt.deadlineAt || new Date(),
-          score: totalScore,
+          const answers = await tx.studentAnswer.findMany({
+            where: { attemptId: attempt.id, selectedOptionId: { not: null } },
+            include: { question: { include: { options: true } } },
+          });
+
+          let totalScore = 0;
+          for (const answer of answers) {
+            const correctOption = answer.question.options.find((opt) => opt.isCorrect);
+            if (!correctOption || answer.selectedOptionId !== correctOption.id) continue;
+
+            const awardedMarks = Number(answer.question.marks || 1);
+            totalScore += awardedMarks;
+            await tx.studentAnswer.update({
+              where: { id: answer.id },
+              data: { isCorrect: true, awardedMarks },
+            });
+          }
+
+          await tx.examAttempt.update({
+            where: { id: attempt.id },
+            data: { score: totalScore },
+          });
+          return true;
         },
-      });
+        { timeout: 15_000 }
+      );
+      if (didClose) closed++;
     }
 
-    return expiredAttempts.length;
+    return closed;
   }
 }
-

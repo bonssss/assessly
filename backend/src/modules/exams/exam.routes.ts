@@ -5,12 +5,13 @@ import {
   deleteExamHandler,
   listExamsHandler,
   startExamAttemptHandler,
+  saveExamAnswersHandler,
   submitExamAttemptHandler,
   getAttemptResultsHandler,
   listStudentExamHistoryHandler,
 } from "./exam.controller.js";
 import { requireAuth, requireRoles } from "../../common/middlewares/auth.middleware.js";
-import { examRateLimiter } from "../../common/middlewares/rate-limiter.middleware.js";
+import { answerSaveRateLimiter, examRateLimiter } from "../../common/middlewares/rate-limiter.middleware.js";
 import {
   validateBody,
   validateQuery,
@@ -19,10 +20,22 @@ import {
   createExamSchema,
   updateExamSchema,
   submitExamAttemptSchema,
+  saveExamAnswersSchema,
   listExamsQuerySchema,
 } from "./exam.schema.js";
 
 const router = Router();
+
+// Student: Save answers while the exam is running. Registered before the per-IP exam limiter
+// because saves are frequent and students in one classroom share an IP; limited per student instead.
+router.put(
+  "/attempts/:id/answers",
+  requireAuth,
+  requireRoles("STUDENT"),
+  answerSaveRateLimiter,
+  validateBody(saveExamAnswersSchema),
+  saveExamAnswersHandler
+);
 
 // Apply exam operations rate limiter across all exam routes
 router.use(examRateLimiter);

@@ -85,6 +85,23 @@ export const startExamAttemptHandler = async (
   }
 };
 
+export const saveExamAnswersHandler = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    if (!req.user) {
+      throw new UnauthorizedError();
+    }
+    const { id } = req.params;
+    const result = await examService.saveExamAnswers(req.user.id, id as string, req.body);
+    sendSuccess(res, result, "Answers saved");
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const submitExamAttemptHandler = async (
   req: Request,
   res: Response,

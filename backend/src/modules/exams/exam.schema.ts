@@ -48,6 +48,18 @@ export const submitExamAttemptSchema = z.object({
   answers: z.array(studentAnswerSubmissionItemSchema),
 });
 
+export const saveExamAnswersSchema = z.object({
+  answers: z
+    .array(
+      z.object({
+        questionId: z.string().uuid("Invalid question identifier"),
+        selectedOptionId: z.string().uuid("Invalid option identifier").nullable(),
+      })
+    )
+    .min(1, "At least one answer is required")
+    .max(100, "Too many answers in one request"),
+});
+
 export const listExamsQuerySchema = z.object({
   departmentId: z.string().uuid().optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
@@ -58,5 +70,6 @@ export const listExamsQuerySchema = z.object({
 export type CreateExamInput = z.infer<typeof createExamSchema>;
 export type UpdateExamInput = z.infer<typeof updateExamSchema>;
 export type SubmitExamAttemptInput = z.infer<typeof submitExamAttemptSchema>;
+export type SaveExamAnswersInput = z.infer<typeof saveExamAnswersSchema>;
 export type ListExamsQuery = z.infer<typeof listExamsQuerySchema>;
 

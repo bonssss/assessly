@@ -63,8 +63,8 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
 
 - **Roles & Permissions**:
   - `STUDENT`: Department self-assessment practice, timed mock exams, payment receipt submission, and learning resource downloads.
-  - `ADMIN`: Exit exam question authoring, bulk CSV/JSON imports, exam publishing, receipt verification, and study material uploads.
-  - `SUPER_ADMIN`: User role elevation/demotion, account activation/suspension, global settings configuration, and audit log inspection.
+  - `ADMIN`: Exit exam question authoring, bulk CSV/JSON imports, exam publishing, receipt verification, study material uploads, trial quota, audit log inspection, and suspending or activating students.
+  - `SUPER_ADMIN`: Everything an `ADMIN` can do, plus user role changes, suspending or activating administrators, and payment account details. Payment account and trial quota changes are written to the audit log.
 - **Password Security**:
   - Passwords hashed with `bcryptjs` using 12 salt rounds.
   - JWT tokens signed with `jsonwebtoken` (HS256 algorithm) containing claims: `userId`, `email`, and `role`.
@@ -99,8 +99,13 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
     $$\text{deadlineAt} = \text{now} + (\text{durationMinutes} \times 60 \times 1000)$$
   - Deadlines cannot be manipulated by client device clock manipulation.
   - A 30-second network latency buffer is granted for in-flight submissions. Submissions past the buffer are marked with status `TIMED_OUT`.
+- **Answer Saving**:
+  - The exam page sends changed answers to `PUT /api/v1/exams/attempts/:id/answers` within about a second, and again when the page is closed. Reopening a running exam restores them.
+  - Saves are accepted until the deadline plus the 30-second buffer. The response never says whether an answer is correct.
+  - A submission past the buffer is graded from the saved answers only; answers sent with it are ignored.
+  - Saves are limited to 600 per 15 minutes per student instead of the per-IP limits.
 - **Background Expiration Worker**:
-  - A periodic worker sweeps expired active attempts every 60 seconds in [`server.ts`](../backend/src/server.ts), auto-closing timed-out sessions.
+  - A periodic worker sweeps expired active attempts every 60 seconds in [`server.ts`](../backend/src/server.ts), auto-closing timed-out sessions and grading their saved answers. Vercel does not run this worker; there, expired attempts are closed when any student opens their exam history.
 - **Automated Grading & Scoring (AC-10)**:
   - Answers are evaluated against database answer keys in a single atomic database query.
   - Scores and percentages are computed dynamically:

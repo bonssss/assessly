@@ -7,6 +7,7 @@ import { ExamResultSummary } from "@/components/exam/ExamResultSummary";
 import { QuestionNavigator } from "@/components/exam/QuestionNavigator";
 import { QuestionViewer } from "@/components/exam/QuestionViewer";
 import { btn } from "@/components/ui-kit";
+import { useAnswerAutosave } from "@/hooks/use-answer-autosave";
 import { api } from "@/lib/api";
 
 type StartedAttempt = Awaited<ReturnType<typeof api.exams.start>>;
@@ -14,6 +15,8 @@ type StartedAttempt = Awaited<ReturnType<typeof api.exams.start>>;
 interface SavedProgress {
   answers?: Record<string, string>;
   flags?: Record<string, boolean>;
+  /** The answers the server had confirmed when this was written. */
+  synced?: Record<string, string>;
 }
 
 /** Selections kept in this browser for an attempt that has not been submitted yet. */
@@ -24,6 +27,14 @@ function readSavedProgress(attemptId: string): SavedProgress | null {
   } catch {
     return null;
   }
+}
+
+/** Server answers, plus any selection from this browser that never reached the server. */
+function mergeAnswers(serverAnswers: Record<string, string>, saved: SavedProgress | null) {
+  const unsent = Object.entries(saved?.answers ?? {}).filter(
+    ([questionId, optionId]) => saved?.synced?.[questionId] !== optionId,
+  );
+  return { ...serverAnswers, ...Object.fromEntries(unsent) };
 }
 
 export const Route = createFileRoute("/exam")({
@@ -50,6 +61,7 @@ function ExamRunner() {
   const [examData, setExamData] = useState<any>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [serverAnswers, setServerAnswers] = useState<Record<string, string>>({});
   const [flags, setFlags] = useState<Record<string, boolean>>({});
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [endsAt, setEndsAt] = useState(0);
@@ -63,7 +75,26 @@ function ExamRunner() {
     setExamData(attempt);
     setRemainingSeconds(seconds);
     setEndsAt(Date.now() + seconds * 1000);
+
+    const onServer = Object.fromEntries(
+      attempt.questions.flatMap((q) =>
+        q.selectedOptionId ? [[q.question.id, q.selectedOptionId]] : [],
+      ),
+    );
+    const saved = readSavedProgress(attempt.attemptId);
+    const restored = mergeAnswers(onServer, saved);
+    setServerAnswers(onServer);
+    setAnswers(restored);
+    setFlags(saved?.flags ?? {});
+    if (Object.keys(restored).length > 0) toast.info("Restored your previous answers.");
   };
+
+  const { status: saveStatus, synced } = useAnswerAutosave({
+    attemptId: examData?.attemptId,
+    answers,
+    serverAnswers,
+    enabled: Boolean(examData) && !submitting && !result,
+  });
 
   useEffect(() => {
     async function initExam() {
@@ -82,13 +113,6 @@ function ExamRunner() {
       try {
         const attempt = await api.exams.start(activeExamId);
         beginAttempt(attempt);
-
-        const saved = readSavedProgress(attempt.attemptId);
-        if (saved) {
-          setAnswers(saved.answers ?? {});
-          setFlags(saved.flags ?? {});
-          toast.info("Restored your previous answer selections from this session.");
-        }
       } catch (err: any) {
         if (err.code === "PAYWALL_REQUIRED") {
           toast.error("An active package subscription is required to take this exam.");
@@ -114,7 +138,13 @@ function ExamRunner() {
         selectedOptionId: answers[q.question.id] || undefined,
       }));
 
-      const res = await api.exams.submitAttempt(examData.attemptId, answerPayload);
+      const res = await api.exams
+        .submitAttempt(examData.attemptId, answerPayload)
+        .catch((err: { status?: number }) => {
+          // Already closed by the server or submitted in another tab: show that result
+          if (err.status === 409) return api.exams.getResults(examData.attemptId);
+          throw err;
+        });
       setResult(res);
       if (examData.attemptId && typeof window !== "undefined") {
         try {
@@ -123,7 +153,11 @@ function ExamRunner() {
           // Ignore
         }
       }
-      toast.success("Exam submitted and scored successfully!");
+      if (res.status === "TIMED_OUT") {
+        toast.warning("Time was up, so only the answers saved in time were scored.");
+      } else {
+        toast.success("Exam submitted and scored successfully!");
+      }
     } catch (err: any) {
       toast.error(err.message || "Failed to submit exam");
     } finally {
@@ -159,12 +193,12 @@ function ExamRunner() {
     try {
       localStorage.setItem(
         `assessly_attempt_${examData.attemptId}`,
-        JSON.stringify({ answers, flags }),
+        JSON.stringify({ answers, flags, synced }),
       );
     } catch {
       // Ignore storage quota errors
     }
-  }, [examData?.attemptId, answers, flags, result]);
+  }, [examData?.attemptId, answers, flags, synced, result]);
 
   const handleSelectOption = (questionId: string, optionId: string) => {
     if (result) return;
@@ -183,8 +217,6 @@ function ExamRunner() {
       const attempt = await api.exams.start(activeExamId);
       setResult(null);
       setCurrentIndex(0);
-      setAnswers({});
-      setFlags({});
       beginAttempt(attempt);
       toast.success("New exam session started with fresh random questions!");
     } catch (err: any) {
@@ -243,6 +275,7 @@ function ExamRunner() {
         remainingSeconds={remainingSeconds}
         answeredCount={answeredCount}
         submitting={submitting}
+        saveStatus={saveStatus}
         onSubmit={handleSubmit}
       />
 

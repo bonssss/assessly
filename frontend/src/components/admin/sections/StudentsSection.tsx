@@ -27,6 +27,10 @@ export function StudentsSection() {
     loadStudents();
   }, []);
 
+  // Mirrors the server: admins manage students, and only a Super Admin manages other admins
+  const canChangeStatus = (target: { id: string; role: string }) =>
+    target.id !== user?.id && (user?.role === "SUPER_ADMIN" || target.role === "STUDENT");
+
   const handleToggleUserStatus = async (userItem: any) => {
     const nextStatus = userItem.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
     try {
@@ -111,9 +115,7 @@ export function StudentsSection() {
             h: "Trial Questions",
             r: (r) => (
               <span className="text-xs font-medium">
-                {r.trialUsage
-                  ? `${r.trialUsage.usedCount} / ${r.trialUsage.quotaLimit}`
-                  : "0 / 5"}
+                {r.trialUsage ? `${r.trialUsage.usedCount} / ${r.trialUsage.quotaLimit}` : "0 / 5"}
               </span>
             ),
           },
@@ -132,21 +134,23 @@ export function StudentsSection() {
         ]}
         actions={(r) => (
           <>
-            <button
-              onClick={() => handleToggleUserStatus(r)}
-              className={`rounded p-1.5 transition-colors ${
-                r.status === "ACTIVE"
-                  ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                  : "text-success hover:bg-success/10"
-              }`}
-              title={r.status === "ACTIVE" ? "Suspend user" : "Activate user"}
-            >
-              {r.status === "ACTIVE" ? (
-                <UserX className="size-4" />
-              ) : (
-                <UserCheck className="size-4" />
-              )}
-            </button>
+            {canChangeStatus(r) && (
+              <button
+                onClick={() => handleToggleUserStatus(r)}
+                className={`rounded p-1.5 transition-colors ${
+                  r.status === "ACTIVE"
+                    ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    : "text-success hover:bg-success/10"
+                }`}
+                title={r.status === "ACTIVE" ? "Suspend user" : "Activate user"}
+              >
+                {r.status === "ACTIVE" ? (
+                  <UserX className="size-4" />
+                ) : (
+                  <UserCheck className="size-4" />
+                )}
+              </button>
+            )}
             {user?.role === "SUPER_ADMIN" && r.id !== user.id && (
               <button
                 onClick={() => handleToggleUserRole(r)}
@@ -162,4 +166,3 @@ export function StudentsSection() {
     </>
   );
 }
-

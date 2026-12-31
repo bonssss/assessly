@@ -1,17 +1,28 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../../prisma.js";
 import {
   NotFoundError,
   BadRequestError,
+  ForbiddenError,
 } from "../../common/errors/app-error.js";
 import type {
   QueryAuditLogsInput,
   QueryUsersInput,
   UpdateUserRoleInput,
   UpdateUserStatusInput,
+  UpdateSettingsInput,
 } from "./admin.schema.js";
 import type { AuthenticatedUser } from "../../common/types/index.js";
 
 import { adminAnalyticsService, computeAttemptPercentage, computeDepartmentStats } from "./admin-analytics.service.js";
+
+interface PayoutAccountChange {
+  method: "TELEBIRR" | "BANK_TRANSFER";
+  displayName: string;
+  account?: string;
+  instructions?: string;
+  defaultInstructions: (account: string) => string;
+}
 
 export class AdminService {
   constructor(
@@ -215,6 +226,10 @@ export class AdminService {
       throw new BadRequestError("You cannot deactivate or suspend your own account");
     }
 
+    if (actor.role !== "SUPER_ADMIN" && target.role !== "STUDENT") {
+      throw new ForbiddenError("Only a Super Admin can change the status of an administrator");
+    }
+
     const updated = await prisma.user.update({
       where: { id: targetUserId },
       data: { status: data.status },
@@ -229,6 +244,7 @@ export class AdminService {
         entityId: targetUserId,
         metadata: {
           targetEmail: target.email,
+          previousStatus: target.status,
           newStatus: data.status,
         },
       },
@@ -267,89 +283,104 @@ export class AdminService {
   }
 
   /**
-   * Platform Settings: Update payment settings and policy thresholds
+   * Platform Settings: Update payout accounts (Super Admin only) and trial credits.
+   * Every change is audited in the same transaction.
    */
-  async updateSettings(data: {
-    telebirrNumber?: string;
-    telebirrInstructions?: string;
-    cbeAccount?: string;
-    cbeInstructions?: string;
-    freeTrialQuestions?: number;
-    passMarkPercentage?: number;
-  }) {
-    if (data.telebirrNumber !== undefined) {
-      const existing = await prisma.paymentSetting.findFirst({
-        where: { method: "TELEBIRR" },
-      });
-      let instructions = data.telebirrInstructions ?? existing?.instructions ?? "";
-      if (existing?.accountDetails && instructions.includes(existing.accountDetails)) {
-        instructions = instructions.split(existing.accountDetails).join(data.telebirrNumber);
-      }
-      if (!instructions) {
-        instructions = `1. Open Telebirr app.\n2. Send money to merchant/phone ${data.telebirrNumber}.\n3. Take a screenshot of the confirmation receipt.\n4. Submit receipt image and transaction code here.`;
-      }
-      if (existing) {
-        await prisma.paymentSetting.update({
-          where: { id: existing.id },
-          data: {
-            accountDetails: data.telebirrNumber,
-            instructions,
-          },
-        });
-      } else {
-        await prisma.paymentSetting.create({
-          data: {
-            method: "TELEBIRR",
-            displayName: "Telebirr",
-            accountDetails: data.telebirrNumber,
-            instructions,
-            active: true,
-          },
-        });
-      }
+  async updateSettings(actor: AuthenticatedUser, data: UpdateSettingsInput) {
+    const changesTelebirr =
+      data.telebirrNumber !== undefined || data.telebirrInstructions !== undefined;
+    const changesCbe = data.cbeAccount !== undefined || data.cbeInstructions !== undefined;
+
+    if ((changesTelebirr || changesCbe) && actor.role !== "SUPER_ADMIN") {
+      throw new ForbiddenError("Only a Super Admin can change payment account details");
     }
 
-    if (data.cbeAccount !== undefined) {
-      const existing = await prisma.paymentSetting.findFirst({
-        where: { method: "BANK_TRANSFER" },
-      });
-      let instructions = data.cbeInstructions ?? existing?.instructions ?? "";
-      if (existing?.accountDetails && instructions.includes(existing.accountDetails)) {
-        instructions = instructions.split(existing.accountDetails).join(data.cbeAccount);
-      }
-      if (!instructions) {
-        instructions = `1. Transfer to CBE account ${data.cbeAccount}.\n2. Upload mobile banking transfer receipt or bank slip.\n3. Enter the transaction reference number.`;
-      }
-      if (existing) {
-        await prisma.paymentSetting.update({
-          where: { id: existing.id },
-          data: {
-            accountDetails: data.cbeAccount,
-            instructions,
-          },
-        });
-      } else {
-        await prisma.paymentSetting.create({
-          data: {
-            method: "BANK_TRANSFER",
-            displayName: "Commercial Bank of Ethiopia (CBE)",
-            accountDetails: data.cbeAccount,
-            instructions,
-            active: true,
-          },
+    await prisma.$transaction(async (tx) => {
+      if (changesTelebirr) {
+        await this.savePayoutAccount(tx, actor.id, {
+          method: "TELEBIRR",
+          displayName: "Telebirr",
+          account: data.telebirrNumber,
+          instructions: data.telebirrInstructions,
+          defaultInstructions: (account) =>
+            `1. Open Telebirr app.\n2. Send money to merchant/phone ${account}.\n3. Take a screenshot of the confirmation receipt.\n4. Submit receipt image and transaction code here.`,
         });
       }
-    }
 
-    if (data.freeTrialQuestions !== undefined) {
-      await prisma.trialUsage.updateMany({
-        data: {
-          quotaLimit: data.freeTrialQuestions,
-        },
-      });
-    }
+      if (changesCbe) {
+        await this.savePayoutAccount(tx, actor.id, {
+          method: "BANK_TRANSFER",
+          displayName: "Commercial Bank of Ethiopia (CBE)",
+          account: data.cbeAccount,
+          instructions: data.cbeInstructions,
+          defaultInstructions: (account) =>
+            `1. Transfer to CBE account ${account}.\n2. Upload mobile banking transfer receipt or bank slip.\n3. Enter the transaction reference number.`,
+        });
+      }
+
+      if (data.freeTrialQuestions !== undefined) {
+        await tx.trialUsage.updateMany({ data: { quotaLimit: data.freeTrialQuestions } });
+        await tx.auditLog.create({
+          data: {
+            actorId: actor.id,
+            action: "TRIAL_QUOTA_UPDATED",
+            entityType: "SETTINGS",
+            metadata: { newQuota: data.freeTrialQuestions },
+          },
+        });
+      }
+    });
 
     return this.getSettings();
+  }
+
+  private async savePayoutAccount(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    change: PayoutAccountChange
+  ) {
+    const existing = await tx.paymentSetting.findFirst({ where: { method: change.method } });
+    const accountDetails = change.account ?? existing?.accountDetails;
+    if (!accountDetails) {
+      throw new BadRequestError(`Enter an account number for ${change.displayName}`);
+    }
+
+    let instructions = change.instructions ?? existing?.instructions ?? "";
+    if (existing?.accountDetails && instructions.includes(existing.accountDetails)) {
+      instructions = instructions.split(existing.accountDetails).join(accountDetails);
+    }
+    instructions ||= change.defaultInstructions(accountDetails);
+
+    const saved = existing
+      ? await tx.paymentSetting.update({
+          where: { id: existing.id },
+          data: { accountDetails, instructions },
+        })
+      : await tx.paymentSetting.create({
+          data: {
+            method: change.method,
+            displayName: change.displayName,
+            accountDetails,
+            instructions,
+            active: true,
+          },
+        });
+
+    await tx.auditLog.create({
+      data: {
+        actorId,
+        action: "PAYMENT_ACCOUNT_UPDATED",
+        entityType: "PAYMENT_SETTING",
+        entityId: saved.id,
+        metadata: {
+          method: change.method,
+          previousAccount: existing?.accountDetails ?? null,
+          newAccount: accountDetails,
+          previousInstructions: existing?.instructions ?? null,
+          newInstructions: instructions,
+        },
+      },
+    });
   }
 
   /**

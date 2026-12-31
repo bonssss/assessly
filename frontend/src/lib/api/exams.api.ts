@@ -1,5 +1,16 @@
 import { request } from "./client";
 
+export interface ExamResult {
+  attemptId: string;
+  status: string;
+  totalQuestions: number;
+  correctAnswers: number;
+  obtainedMarks: number;
+  totalMarks: number;
+  percentage: number;
+  results?: any[];
+}
+
 export const examsApi = {
   async list(params?: { departmentId?: string; page?: number; limit?: number }): Promise<{
     total: number;
@@ -43,6 +54,7 @@ export const examsApi = {
     questions: Array<{
       sequence: number;
       marks: number;
+      selectedOptionId?: string | null;
       question: {
         id: string;
         body: string;
@@ -56,19 +68,27 @@ export const examsApi = {
     });
   },
 
+  /** `leaving` lets the browser finish the request after the page has closed. */
+  async saveAnswers(
+    attemptId: string,
+    answers: Array<{ questionId: string; selectedOptionId: string }>,
+    leaving = false,
+  ): Promise<{ attemptId: string; saved: number }> {
+    return request(`/exams/attempts/${attemptId}/answers`, {
+      method: "PUT",
+      body: JSON.stringify({ answers }),
+      keepalive: leaving,
+    });
+  },
+
+  async getResults(attemptId: string): Promise<ExamResult> {
+    return request(`/exams/attempts/${attemptId}`);
+  },
+
   async submitAttempt(
     attemptId: string,
     answers: Array<{ questionId: string; selectedOptionId?: string }>,
-  ): Promise<{
-    attemptId: string;
-    status: string;
-    totalQuestions: number;
-    correctAnswers: number;
-    obtainedMarks: number;
-    totalMarks: number;
-    percentage: number;
-    results?: any[];
-  }> {
+  ): Promise<ExamResult> {
     return request(`/exams/attempts/${attemptId}/submit`, {
       method: "POST",
       body: JSON.stringify({ answers }),
@@ -79,4 +99,3 @@ export const examsApi = {
     return request("/exams/history/my-attempts");
   },
 };
-

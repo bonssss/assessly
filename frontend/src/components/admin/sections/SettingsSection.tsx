@@ -3,20 +3,26 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader, Section, btn, input } from "@/components/ui-kit";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+
+const DEFAULT_SETTINGS = {
+  freeTrialQuestions: 5,
+  telebirrNumber: "",
+  telebirrInstructions: "",
+  cbeAccount: "",
+  cbeInstructions: "",
+  passMarkPercentage: 50,
+};
 
 export function SettingsSection() {
+  const { user } = useAuth();
+  const canEditAccounts = user?.role === "SUPER_ADMIN";
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [passwordUpdating, setPasswordUpdating] = useState(false);
 
-  const [settingsForm, setSettingsForm] = useState({
-    freeTrialQuestions: 5,
-    telebirrNumber: "0911 234 567",
-    telebirrInstructions: "Transfer via Telebirr and submit receipt.",
-    cbeAccount: "1000 2345 6789 0",
-    cbeInstructions: "Transfer to CBE account and attach receipt.",
-    passMarkPercentage: 50,
-  });
+  const [settingsForm, setSettingsForm] = useState(DEFAULT_SETTINGS);
+  const [savedSettings, setSavedSettings] = useState(DEFAULT_SETTINGS);
 
   const [adminPasswordForm, setAdminPasswordForm] = useState({
     currentPassword: "",
@@ -30,14 +36,16 @@ export function SettingsSection() {
       const res = await api.admin.getSettings();
       const adminSettings = res?.data ?? res;
       if (adminSettings) {
-        setSettingsForm({
+        const loaded = {
           freeTrialQuestions: adminSettings.freeTrialQuestions ?? 5,
-          telebirrNumber: adminSettings.telebirr?.accountNumber ?? "0911 234 567",
+          telebirrNumber: adminSettings.telebirr?.accountNumber ?? "",
           telebirrInstructions: adminSettings.telebirr?.instructions ?? "",
-          cbeAccount: adminSettings.cbe?.accountNumber ?? "1000 2345 6789 0",
+          cbeAccount: adminSettings.cbe?.accountNumber ?? "",
           cbeInstructions: adminSettings.cbe?.instructions ?? "",
           passMarkPercentage: adminSettings.passMarkPercentage ?? 50,
-        });
+        };
+        setSettingsForm(loaded);
+        setSavedSettings(loaded);
       }
     } catch (err: any) {
       toast.error(err.message || "Failed to load settings");
@@ -52,16 +60,21 @@ export function SettingsSection() {
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Send only what changed, so saving one setting never overwrites another
+    const changes = Object.fromEntries(
+      Object.entries(settingsForm).filter(
+        ([key, value]) => value !== savedSettings[key as keyof typeof savedSettings],
+      ),
+    );
+    if (Object.keys(changes).length === 0) {
+      toast.info("No changes to save.");
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await api.admin.updateSettings({
-        telebirrNumber: settingsForm.telebirrNumber,
-        telebirrInstructions: settingsForm.telebirrInstructions,
-        cbeAccount: settingsForm.cbeAccount,
-        cbeInstructions: settingsForm.cbeInstructions,
-        freeTrialQuestions: Number(settingsForm.freeTrialQuestions),
-        passMarkPercentage: Number(settingsForm.passMarkPercentage),
-      });
+      await api.admin.updateSettings(changes);
+      setSavedSettings(settingsForm);
       toast.success("Platform settings saved successfully!");
     } catch (err: any) {
       toast.error(err.message || "Failed to update settings");
@@ -124,12 +137,14 @@ export function SettingsSection() {
                   Free Trial Questions Quota
                 </label>
                 <p className="text-xs text-muted-foreground mb-2">
-                  Number of practice questions granted free to newly registered candidates.
+                  Free credits for practice answers and exams. Saving a new value applies it to
+                  every current student.
                 </p>
                 <input
                   type="number"
                   min="0"
                   max="50"
+                  aria-label="Free trial quota"
                   value={settingsForm.freeTrialQuestions}
                   onChange={(e) =>
                     setSettingsForm({ ...settingsForm, freeTrialQuestions: Number(e.target.value) })
@@ -139,10 +154,18 @@ export function SettingsSection() {
                 />
               </div>
 
+              {!canEditAccounts && (
+                <p className="border-t pt-4 text-xs text-muted-foreground">
+                  Only a Super Admin can change the payment accounts below.
+                </p>
+              )}
+
               <div className="border-t pt-4">
                 <label className="block text-sm font-semibold mb-1">Telebirr Account Number</label>
                 <input
                   type="text"
+                  aria-label="Telebirr account number"
+                  disabled={!canEditAccounts}
                   value={settingsForm.telebirrNumber}
                   onChange={(e) =>
                     setSettingsForm({ ...settingsForm, telebirrNumber: e.target.value })
@@ -154,6 +177,8 @@ export function SettingsSection() {
                   Telebirr Instructions
                 </label>
                 <textarea
+                  aria-label="Telebirr instructions"
+                  disabled={!canEditAccounts}
                   value={settingsForm.telebirrInstructions}
                   onChange={(e) =>
                     setSettingsForm({ ...settingsForm, telebirrInstructions: e.target.value })
@@ -168,6 +193,8 @@ export function SettingsSection() {
                 </label>
                 <input
                   type="text"
+                  aria-label="CBE account number"
+                  disabled={!canEditAccounts}
                   value={settingsForm.cbeAccount}
                   onChange={(e) => setSettingsForm({ ...settingsForm, cbeAccount: e.target.value })}
                   className={input}
@@ -177,6 +204,8 @@ export function SettingsSection() {
                   CBE Transfer Instructions
                 </label>
                 <textarea
+                  aria-label="CBE instructions"
+                  disabled={!canEditAccounts}
                   value={settingsForm.cbeInstructions}
                   onChange={(e) =>
                     setSettingsForm({ ...settingsForm, cbeInstructions: e.target.value })
@@ -292,4 +321,3 @@ export function SettingsSection() {
     </>
   );
 }
-
