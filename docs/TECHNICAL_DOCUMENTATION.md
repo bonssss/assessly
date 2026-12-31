@@ -90,6 +90,11 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
 - **Answer Key Sanitization (AC-09)**:
   - When questions are listed for practice or served during timed exams, the backend strips `isCorrect` from options and `explanation` from questions.
   - The answer key is strictly retained server-side until official submission scoring.
+- **Editing and Deleting Used Questions**:
+  - Once a question has been part of any attempt, changing its text, options or marks archives that version and creates a new one with a new `id`. The new version replaces it in exams. Past and running attempts keep the version they were given.
+  - Deleting a used question archives it and removes it from exams. Unused questions are edited in place and really deleted.
+  - Changing only the topic, difficulty, status or explanation never creates a new version.
+  - Archived questions are left out of the admin list and counts. `GET /questions?status=ARCHIVED` lists them.
 - **Bulk Question Import**:
   - Supports bulk ingestion via JSON payload or formatted CSV text.
 

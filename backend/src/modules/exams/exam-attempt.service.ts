@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import prisma from "../../prisma.js";
-import { AttemptStatus } from "@prisma/client";
+import { AttemptStatus, Prisma } from "@prisma/client";
 import {
   BadRequestError,
   ConflictError,
@@ -15,6 +15,10 @@ import { assertTrialCreditCovered, takeTrialCredit } from "../entitlements/trial
 /** Shuffled differently for each attempt, but the same every time that attempt is opened. */
 const questionOrderKey = (attemptId: string, questionId: string): string =>
   createHash("sha256").update(`${attemptId}:${questionId}`).digest("hex");
+
+/** A question picked for the attempt was deleted before the attempt could be saved. */
+const isQuestionGone = (error: unknown): boolean =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003";
 
 /** Rolls back a start that lost the race to a simultaneous start of the same exam. */
 class AttemptAlreadyStartedError extends Error {}
@@ -38,7 +42,11 @@ export class ExamAttemptService {
    * Student: Start a timed exam attempt (FR-EXAM-08, AC-09, AC-10)
    * Calculates and locks server-side deadlineAt. Returns sanitized questions.
    */
-  async startExamAttempt(userId: string, examId: string): Promise<StartedAttempt> {
+  async startExamAttempt(
+    userId: string,
+    examId: string,
+    canRetry = true
+  ): Promise<StartedAttempt> {
     const exam = await prisma.exam.findUnique({
       where: { id: examId },
       include: {
@@ -147,7 +155,8 @@ export class ExamAttemptService {
 
     if (!attempt || selectedQuestions.length === 0) {
       // 1. Gather question pool from directly linked exam questions
-      const linkedQuestions = exam.questions.map((eq) => ({
+      const currentLinks = exam.questions.filter((eq) => eq.question.status !== "ARCHIVED");
+      const linkedQuestions = currentLinks.map((eq) => ({
         id: eq.question.id,
         body: eq.question.body,
         difficulty: eq.question.difficulty,
@@ -237,6 +246,9 @@ export class ExamAttemptService {
         } catch (error) {
           if (error instanceof AttemptAlreadyStartedError) {
             return this.startExamAttempt(userId, examId); // Resume the other start
+          }
+          if (canRetry && isQuestionGone(error)) {
+            return this.startExamAttempt(userId, examId, false); // Pick the questions again
           }
           throw error;
         }

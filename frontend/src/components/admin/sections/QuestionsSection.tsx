@@ -60,10 +60,15 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
   }, [departments]);
 
   const handleDeleteQuestion = async (id: string) => {
-    if (!confirm("Are you sure you want to permanently delete this question?")) return;
+    if (
+      !confirm(
+        "Delete this question? It will be removed from the question bank and from exams. Results students already have stay the same.",
+      )
+    )
+      return;
     try {
-      await api.questions.deleteQuestion(id);
-      toast.success("Question deleted successfully");
+      const { message } = await api.questions.deleteQuestion(id);
+      toast.success(message);
       setQuestions((prev) => prev.filter((q) => q.id !== id));
     } catch (err: any) {
       toast.error(err.message || "Failed to delete question");
@@ -458,4 +463,3 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
     </>
   );
 }
-

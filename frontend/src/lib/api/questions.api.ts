@@ -68,7 +68,7 @@ export const questionsApi = {
     });
   },
 
-  async deleteQuestion(id: string): Promise<any> {
+  async deleteQuestion(id: string): Promise<{ message: string; archived: boolean }> {
     return request(`/questions/${id}`, {
       method: "DELETE",
     });

@@ -1,6 +1,7 @@
 
 import prisma from "../../prisma.js";
 import { ConflictError } from "../../common/errors/app-error.js";
+import { IN_QUESTION_BANK } from "../questions/question.service.js";
 
 export class DepartmentService {
   async listActive() {
@@ -14,7 +15,7 @@ export class DepartmentService {
         createdAt: true,
         _count: {
           select: {
-            questions: true,
+            questions: { where: IN_QUESTION_BANK },
             resources: true,
             exams: true,
           },
