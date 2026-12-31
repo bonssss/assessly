@@ -20,7 +20,8 @@ export const Route = createFileRoute("/profile")({
 });
 
 function ProfileComponent() {
-  const { user } = useAuth();
+  const { user, refreshMe } = useAuth();
+  const [saving, setSaving] = useState(false);
   const [fullName, setFullName] = useState(user?.fullName || "");
   const [email, setEmail] = useState(user?.email || "");
 
@@ -37,9 +38,24 @@ function ProfileComponent() {
     }
   }, [user]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    toast.success("Profile saved successfully");
+    const name = fullName.trim();
+    if (name === user?.fullName) {
+      toast.info("No changes to save.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await api.auth.updateProfile({ fullName: name });
+      await refreshMe();
+      toast.success("Profile saved successfully");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save your profile.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -99,6 +115,9 @@ function ProfileComponent() {
                 className={input}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
+                required
+                minLength={2}
+                maxLength={100}
               />
             </Field>
             <Field label="Email">
@@ -111,7 +130,9 @@ function ProfileComponent() {
               <input className={input} value={user?.status || "ACTIVE"} disabled />
             </Field>
             <div className="sm:col-span-2">
-              <button className={btn.primary}>Save changes</button>
+              <button disabled={saving} className={btn.primary}>
+                {saving ? "Saving..." : "Save changes"}
+              </button>
             </div>
           </form>
         </Section>
