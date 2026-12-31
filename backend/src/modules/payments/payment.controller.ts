@@ -131,7 +131,7 @@ export const serveLocalReceiptFileHandler = async (
       const payment = await prisma.payment.findFirst({
         where: {
           userId: req.user.id,
-          receiptUrl: { contains: safeFilename },
+          receiptKey: `receipts/${safeFilename}`,
         },
       });
 

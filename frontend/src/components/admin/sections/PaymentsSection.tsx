@@ -38,7 +38,8 @@ export function PaymentsSection() {
   };
 
   const handleRejectPayment = async (id: string) => {
-    const reason = prompt("Enter rejection reason for the candidate:") || "Receipt illegible";
+    const reason = prompt("Enter rejection reason for the candidate:", "Receipt illegible");
+    if (reason === null) return; // Cancelled
     try {
       await api.payments.reject(id, reason);
       toast.success("Payment rejected.");
@@ -50,15 +51,15 @@ export function PaymentsSection() {
 
   const handleViewReceipt = async (paymentId: string) => {
     try {
-      const res = await api.payments.getReceiptUrl(paymentId);
-      if (res.previewUrl) {
-        setPreviewReceiptUrl(res.previewUrl);
-      } else {
-        toast.info("No preview URL returned for receipt");
-      }
+      setPreviewReceiptUrl(await api.payments.getReceiptPreviewUrl(paymentId));
     } catch (err: any) {
       toast.error(err.message || "Could not load receipt preview");
     }
+  };
+
+  const closeReceipt = () => {
+    if (previewReceiptUrl?.startsWith("blob:")) URL.revokeObjectURL(previewReceiptUrl);
+    setPreviewReceiptUrl(null);
   };
 
   const actionBtn = (
@@ -161,7 +162,7 @@ export function PaymentsSection() {
       <Modal
         title="Candidate Receipt Preview"
         isOpen={!!previewReceiptUrl}
-        onClose={() => setPreviewReceiptUrl(null)}
+        onClose={closeReceipt}
       >
         <div className="space-y-4">
           {previewReceiptUrl && (
