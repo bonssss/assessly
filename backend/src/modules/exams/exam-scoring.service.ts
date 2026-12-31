@@ -231,11 +231,19 @@ export class ExamScoringService {
       throw new NotFoundError("Attempt not found");
     }
 
-    if (userRole !== "ADMIN" && userRole !== "SUPER_ADMIN" && attempt.userId !== userId) {
+    const isAdmin = userRole === "ADMIN" || userRole === "SUPER_ADMIN";
+    if (!isAdmin && attempt.userId !== userId) {
       throw new ForbiddenError("You are not authorized to view this attempt result");
     }
 
+    // Results contain the answer key, so students get nothing until they have submitted (AC-09)
+    if (!isAdmin && attempt.status === "IN_PROGRESS") {
+      throw new ConflictError("Results are available only after the exam has been submitted");
+    }
+
     const exam = attempt.exam;
+    // Apply the same feedback policy as on submission (FR-EXAM-11)
+    const showReview = isAdmin || exam?.feedbackPolicy !== "AFTER_EXAM_CLOSES";
     let maxPossibleScore = 0;
     const review: any[] = [];
 
@@ -318,8 +326,8 @@ export class ExamScoringService {
       percentage,
       startedAt: attempt.startedAt,
       submittedAt: attempt.submittedAt,
-      review,
-      results: review,
+      review: showReview ? review : null,
+      results: showReview ? review : null,
     };
   }
 }

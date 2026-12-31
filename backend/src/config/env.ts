@@ -1,11 +1,12 @@
 import dotenv from "dotenv";
+import { isInsecureJwtSecret } from "./insecure-defaults.js";
 
 dotenv.config();
 
 const nodeEnv = process.env.NODE_ENV || "development";
 const jwtSecret = process.env.JWT_SECRET || "default_development_jwt_secret";
 
-if (nodeEnv === "production" && (!process.env.JWT_SECRET || process.env.JWT_SECRET === "default_development_jwt_secret")) {
+if (nodeEnv === "production" && isInsecureJwtSecret(process.env.JWT_SECRET)) {
   console.error("FATAL SECURITY ERROR: JWT_SECRET must be set to a secure unique secret in production environment.");
   process.exit(1);
 }

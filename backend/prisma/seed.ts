@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { questionsData, mockExams } from "./data/seed-data";
+import { getAdminPasswordProblem } from "../src/config/insecure-defaults";
 
 const prisma = new PrismaClient();
 
@@ -119,15 +120,21 @@ async function main() {
   }
   console.log(`✅ Seeded ${packages.length} access packages.`);
 
-  // 4. Seed Default Super Admin
-  const adminEmail = "admin@assessly.com";
+  // 4. Seed Super Admin (only when a private password is supplied)
+  const adminEmail = process.env.SEED_ADMIN_EMAIL || "admin@assessly.com";
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+  const passwordProblem = getAdminPasswordProblem(adminPassword);
   const existingAdmin = await prisma.user.findUnique({
     where: { email: adminEmail },
   });
 
-  if (!existingAdmin) {
+  if (existingAdmin) {
+    console.log(`ℹ️  Super Admin account already exists: ${adminEmail}`);
+  } else if (!adminPassword || passwordProblem) {
+    console.warn(`⚠️  Skipped Super Admin: ${passwordProblem}. Set SEED_ADMIN_PASSWORD or run "npm run admin:create".`);
+  } else {
     const bcrypt = await import("bcryptjs");
-    const passwordHash = await bcrypt.default.hash("AdminPassword@123", 12);
+    const passwordHash = await bcrypt.default.hash(adminPassword, 12);
     await prisma.user.create({
       data: {
         email: adminEmail,
@@ -137,9 +144,7 @@ async function main() {
         status: "ACTIVE",
       },
     });
-    console.log(`✅ Seeded Super Admin account: ${adminEmail} (password: AdminPassword@123)`);
-  } else {
-    console.log(`ℹ️  Super Admin account already exists: ${adminEmail}`);
+    console.log(`✅ Seeded Super Admin account: ${adminEmail}`);
   }
 
   // 5. Seed Comprehensive Question Bank Questions across all departments

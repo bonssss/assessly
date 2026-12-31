@@ -58,7 +58,7 @@ Log in with the pre-seeded Super Admin account to obtain an administrative JWT t
   ```json
   {
     "email": "admin@assessly.com",
-    "password": "AdminPassword@123"
+    "password": "<your SEED_ADMIN_PASSWORD>"
   }
   ```
 - **Expected Response** (`200 OK`):
