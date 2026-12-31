@@ -33,7 +33,7 @@ const settings = {
 
 beforeEach(() => {
   vi.spyOn(api.admin, "getSettings").mockResolvedValue(settings);
-  vi.spyOn(api.admin, "listUsers").mockResolvedValue([
+  vi.spyOn(api.admin, "listAllUsers").mockResolvedValue([
     person("me", "ADMIN"),
     person("student", "STUDENT"),
     person("admin", "ADMIN"),

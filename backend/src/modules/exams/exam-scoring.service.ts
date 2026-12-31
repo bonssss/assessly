@@ -311,6 +311,7 @@ export class ExamScoringService {
 
     return {
       attemptId: attempt.id,
+      examId: attempt.examId,
       examTitle: exam?.title ?? "Practice Session",
       status: attempt.status,
       score,

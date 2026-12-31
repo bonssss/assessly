@@ -64,7 +64,7 @@ export const listExamsQuerySchema = z.object({
   departmentId: z.string().uuid().optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
   page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(20),
+  limit: z.coerce.number().int().positive().max(500).default(20),
 });
 
 export type CreateExamInput = z.infer<typeof createExamSchema>;

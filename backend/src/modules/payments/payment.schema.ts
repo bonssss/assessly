@@ -60,6 +60,14 @@ export const createPackageSchema = z.object({
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).default("PUBLISHED"),
 });
 
+/** The scope is fixed: changing it would change what payments already waiting for approval unlock. */
+export const updatePackageSchema = z.object({
+  name: z.string().trim().min(2, "Package name is required").optional(),
+  price: z.number().positive("Price must be greater than zero").optional(),
+  durationDays: z.number().int().positive().nullable().optional(),
+  status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
+});
+
 export const paymentSettingSchema = z.object({
   method: z.string().trim().min(2, "Payment method key is required"),
   displayName: z.string().trim().min(2, "Display name is required"),
@@ -72,5 +80,6 @@ export type SubmitPaymentInput = z.infer<typeof submitPaymentSchema>;
 export type ApprovePaymentInput = z.infer<typeof approvePaymentSchema>;
 export type RejectPaymentInput = z.infer<typeof rejectPaymentSchema>;
 export type CreatePackageInput = z.infer<typeof createPackageSchema>;
+export type UpdatePackageInput = z.infer<typeof updatePackageSchema>;
 export type PaymentSettingInput = z.infer<typeof paymentSettingSchema>;
 

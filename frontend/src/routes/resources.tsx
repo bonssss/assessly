@@ -7,6 +7,8 @@ import { PageHeader, Section, btn, input, td, th } from "@/components/ui-kit";
 import { api } from "@/lib/api";
 
 export const Route = createFileRoute("/resources")({
+  validateSearch: (search: Record<string, unknown>): { q?: string } =>
+    typeof search["q"] === "string" ? { q: search["q"] } : {},
   head: () => ({
     meta: [
       { title: "Learning Resources — Assessly" },
@@ -23,15 +25,14 @@ export const Route = createFileRoute("/resources")({
 function ResourcesComponent() {
   const [resources, setResources] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const { q } = Route.useSearch();
+  const [search, setSearch] = useState(q ?? "");
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   useEffect(() => {
     api.resources
-      .list()
-      .then((res) => {
-        setResources(res?.data || []);
-      })
+      .listAll()
+      .then(setResources)
       .catch((err) => {
         toast.error(err.message || "Failed to load resources");
       })
@@ -39,6 +40,9 @@ function ResourcesComponent() {
         setLoading(false);
       });
   }, []);
+
+  // Quick search can open this page again with another resource
+  useEffect(() => setSearch(q ?? ""), [q]);
 
   const handleDownload = async (resourceId: string, title: string) => {
     setDownloadingId(resourceId);

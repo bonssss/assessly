@@ -1,10 +1,25 @@
-import { Download, Loader2, Plus, Trash2, Upload } from "lucide-react";
+import { Download, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "../DataTable";
 import { Modal } from "../Modal";
 import { PageHeader, StatusBadge, btn, input } from "@/components/ui-kit";
+import { useAsk } from "@/components/use-ask";
 import { api } from "@/lib/api";
+import { statusLabel } from "@/lib/status-label";
+
+const LETTERS = "ABCDEF";
+
+const emptyQuestion = (departmentId = "") => ({
+  departmentId,
+  body: "",
+  topic: "",
+  difficulty: "MEDIUM",
+  marks: 1,
+  explanation: "",
+  status: "PUBLISHED",
+  options: [true, false, false, false].map((isCorrect) => ({ optionText: "", isCorrect })),
+});
 
 interface QuestionsSectionProps {
   departments: any[];
@@ -21,27 +36,15 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
   const [importDeptId, setImportDeptId] = useState("");
   const [importCsvText, setImportCsvText] = useState("");
 
-  const [newQ, setNewQ] = useState({
-    departmentId: "",
-    body: "",
-    topic: "",
-    difficulty: "MEDIUM",
-    marks: 1.0,
-    explanation: "",
-    status: "PUBLISHED",
-    options: [
-      { optionText: "", isCorrect: true },
-      { optionText: "", isCorrect: false },
-      { optionText: "", isCorrect: false },
-      { optionText: "", isCorrect: false },
-    ],
-  });
+  const [newQ, setNewQ] = useState(emptyQuestion);
+  /** The question being edited, or null when adding a new one */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const { ask, dialog } = useAsk();
 
   const loadQuestions = async () => {
     setLoading(true);
     try {
-      const res = await api.questions.list({ limit: 100 });
-      setQuestions(Array.isArray(res) ? res : res?.questions || res?.data || []);
+      setQuestions(await api.questions.listAll());
     } catch (err: any) {
       toast.error(err.message || "Failed to load questions");
     } finally {
@@ -60,12 +63,13 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
   }, [departments]);
 
   const handleDeleteQuestion = async (id: string) => {
-    if (
-      !confirm(
-        "Delete this question? It will be removed from the question bank and from exams. Results students already have stay the same.",
-      )
-    )
-      return;
+    const confirmed = await ask({
+      title: "Delete this question?",
+      description:
+        "It will be removed from the question bank and from exams. Results students already have stay the same.",
+      confirmLabel: "Delete question",
+    });
+    if (confirmed === null) return;
     try {
       const { message } = await api.questions.deleteQuestion(id);
       toast.success(message);
@@ -83,42 +87,55 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
     }
     const hasEmpty = newQ.options.some((o) => !o.optionText.trim());
     if (hasEmpty) {
-      toast.error("Please fill in all 4 option choices");
+      toast.error("Please fill in every option");
       return;
     }
     setSubmitting(true);
     try {
-      await api.questions.createQuestion({
-        ...newQ,
+      const { departmentId, ...content } = newQ;
+      const data = {
+        ...content,
+        marks: Number(newQ.marks),
         options: newQ.options.map((opt, i) => ({
           optionText: opt.optionText.trim(),
           isCorrect: opt.isCorrect,
           sortOrder: i,
         })),
-      });
-      toast.success("Question created and published to bank!");
+      };
+      if (editingId) await api.questions.updateQuestion(editingId, data);
+      else await api.questions.createQuestion({ ...data, departmentId });
+      toast.success(editingId ? "Question updated" : "Question added to the bank");
       setShowQuestionModal(false);
-      setNewQ({
-        departmentId: departments[0]?.id || "",
-        body: "",
-        topic: "",
-        difficulty: "MEDIUM",
-        marks: 1.0,
-        explanation: "",
-        status: "PUBLISHED",
-        options: [
-          { optionText: "", isCorrect: true },
-          { optionText: "", isCorrect: false },
-          { optionText: "", isCorrect: false },
-          { optionText: "", isCorrect: false },
-        ],
-      });
       loadQuestions();
     } catch (err: any) {
-      toast.error(err.message || "Failed to create question");
+      toast.error(err.message || "Failed to save question");
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const openNew = () => {
+    setEditingId(null);
+    setNewQ(emptyQuestion(departments[0]?.id));
+    setShowQuestionModal(true);
+  };
+
+  const openEdit = (question: any) => {
+    setEditingId(question.id);
+    setNewQ({
+      departmentId: question.departmentId,
+      body: question.body,
+      topic: question.topic ?? "",
+      difficulty: question.difficulty,
+      marks: Number(question.marks),
+      explanation: question.explanation ?? "",
+      status: question.status,
+      options: question.options.map((opt: any) => ({
+        optionText: opt.optionText,
+        isCorrect: opt.isCorrect,
+      })),
+    });
+    setShowQuestionModal(true);
   };
 
   const handleBulkImport = async (e: React.FormEvent) => {
@@ -188,7 +205,7 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
       >
         <Upload className="size-4" /> Bulk Import
       </button>
-      <button onClick={() => setShowQuestionModal(true)} className={btn.primary}>
+      <button onClick={openNew} className={btn.primary}>
         <Plus className="size-4" /> New Question
       </button>
     </div>
@@ -196,6 +213,7 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
 
   return (
     <>
+      {dialog}
       <PageHeader
         title="Question Bank"
         description="Create, manage, and assign examination questions by department."
@@ -234,22 +252,31 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
           { h: "Topic", r: (r) => <span className="text-xs">{r.topic || "General"}</span> },
           {
             h: "Status",
-            r: (r) => <StatusBadge status={r.status === "PUBLISHED" ? "Published" : "Draft"} />,
+            r: (r) => <StatusBadge status={statusLabel(r.status)} />,
           },
         ]}
         actions={(r) => (
-          <button
-            onClick={() => handleDeleteQuestion(r.id)}
-            className="rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-            title="Delete question"
-          >
-            <Trash2 className="size-4" />
-          </button>
+          <>
+            <button
+              onClick={() => openEdit(r)}
+              className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+              title="Edit question"
+            >
+              <Pencil className="size-4" />
+            </button>
+            <button
+              onClick={() => handleDeleteQuestion(r.id)}
+              className="rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+              title="Delete question"
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </>
         )}
       />
 
       <Modal
-        title="Add New Question to Bank"
+        title={editingId ? "Edit Question" : "Add New Question to Bank"}
         isOpen={showQuestionModal}
         onClose={() => setShowQuestionModal(false)}
       >
@@ -260,6 +287,7 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
               value={newQ.departmentId}
               onChange={(e) => setNewQ({ ...newQ, departmentId: e.target.value })}
               className={input}
+              disabled={editingId !== null}
               required
             >
               {departments.map((d) => (
@@ -306,6 +334,32 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
             </div>
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs font-semibold">
+              Marks
+              <input
+                type="number"
+                min="0.5"
+                step="0.5"
+                value={newQ.marks}
+                onChange={(e) => setNewQ({ ...newQ, marks: Number(e.target.value) })}
+                className={`${input} mt-1 font-normal`}
+                required
+              />
+            </label>
+            <label className="block text-xs font-semibold">
+              Status
+              <select
+                value={newQ.status}
+                onChange={(e) => setNewQ({ ...newQ, status: e.target.value })}
+                className={`${input} mt-1 font-normal`}
+              >
+                <option value="PUBLISHED">Published</option>
+                <option value="DRAFT">Draft</option>
+              </select>
+            </label>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold mb-2">
               Options (Check the radio of the correct answer)
@@ -327,17 +381,18 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
                     className="size-4 text-brand cursor-pointer"
                   />
                   <span className="font-mono text-xs font-bold text-muted-foreground w-4">
-                    {"ABCD"[idx]}
+                    {LETTERS[idx]}
                   </span>
                   <input
                     type="text"
                     value={opt.optionText}
                     onChange={(e) => {
-                      const updated = [...newQ.options];
-                      updated[idx].optionText = e.target.value;
+                      const updated = newQ.options.map((o, i) =>
+                        i === idx ? { ...o, optionText: e.target.value } : o,
+                      );
                       setNewQ({ ...newQ, options: updated });
                     }}
-                    placeholder={`Option choice ${"ABCD"[idx]}`}
+                    placeholder={`Option choice ${LETTERS[idx]}`}
                     className={`${input} py-1.5 text-xs`}
                     required
                   />
@@ -358,12 +413,18 @@ export function QuestionsSection({ departments, getDeptName }: QuestionsSectionP
             />
           </div>
 
+          {editingId && (
+            <p className="text-xs text-muted-foreground">
+              If students have already been given this question, their results keep the old version.
+            </p>
+          )}
+
           <div className="flex justify-end gap-2 border-t pt-4">
             <button type="button" onClick={() => setShowQuestionModal(false)} className={btn.ghost}>
               Cancel
             </button>
             <button type="submit" disabled={submitting} className={btn.primary}>
-              {submitting ? "Saving..." : "Create Question"}
+              {submitting ? "Saving..." : editingId ? "Save Changes" : "Create Question"}
             </button>
           </div>
         </form>

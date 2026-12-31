@@ -76,7 +76,7 @@ export const listQuestionsQuerySchema = z.object({
   search: z.string().optional(),
   random: z.coerce.boolean().optional(),
   page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(20),
+  limit: z.coerce.number().int().positive().max(500).default(20),
 });
 
 export const bulkImportQuestionItemSchema = z

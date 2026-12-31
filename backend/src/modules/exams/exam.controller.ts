@@ -38,8 +38,13 @@ export const deleteExamHandler = async (
 ): Promise<void> => {
   try {
     const { id } = req.params;
-    await examService.deleteExam(id as string);
-    sendSuccess(res, { message: "Exam deleted successfully" });
+    const { archived } = await examService.deleteExam(req.user!.id, id as string);
+    sendSuccess(res, {
+      message: archived
+        ? "Exam removed. Students who took it keep their results."
+        : "Exam deleted successfully",
+      archived,
+    });
   } catch (error) {
     next(error);
   }

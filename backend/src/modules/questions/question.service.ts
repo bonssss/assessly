@@ -45,6 +45,15 @@ function changesOptions(
   );
 }
 
+function shuffle<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index--) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [result[index], result[other]] = [result[other]!, result[index]!];
+  }
+  return result;
+}
+
 export class QuestionService {
   constructor(
     private readonly practiceService = practiceSessionService
@@ -293,6 +302,11 @@ export class QuestionService {
     };
   }
 
+  private async pickRandomIds(where: Prisma.QuestionWhereInput, limit: number): Promise<string[]> {
+    const matching = await prisma.question.findMany({ where, select: { id: true } });
+    return shuffle(matching.map((question) => question.id)).slice(0, limit);
+  }
+
   /**
    * Student: List published questions filtered by enrolled department.
    * Strips correct answers (isCorrect) and explanations for exam integrity (AC-09).
@@ -329,18 +343,23 @@ export class QuestionService {
       departmentId: departmentId ? departmentId : { in: enrolledDeptIds },
     };
 
-    if (topic) where.topic = { contains: topic, mode: "insensitive" };
+    // Questions without a topic are shown to students as "General"
+    if (topic === "General") where.OR = [{ topic: null }, { topic: "" }, { topic }];
+    else if (topic) where.topic = { contains: topic, mode: "insensitive" };
     if (difficulty) where.difficulty = difficulty;
     if (search) {
       where.body = { contains: search, mode: "insensitive" };
     }
 
+    // Random sets are drawn from every matching question, not just the newest ones
+    const randomIds = query.random ? await this.pickRandomIds(where, limit) : null;
+
     const [total, questions] = await Promise.all([
       prisma.question.count({ where }),
       prisma.question.findMany({
-        where,
-        skip: query.random ? 0 : skip,
-        take: query.random ? Math.max(limit * 3, 20) : limit,
+        where: randomIds ? { id: { in: randomIds } } : where,
+        skip: randomIds ? 0 : skip,
+        take: limit,
         select: {
           id: true,
           departmentId: true,
@@ -363,26 +382,16 @@ export class QuestionService {
             select: { id: true, name: true, code: true },
           },
         },
-        orderBy: query.random ? undefined : { createdAt: "desc" },
+        orderBy: randomIds ? undefined : { createdAt: "desc" },
       }),
     ]);
-
-    let finalQuestions = questions;
-    if (query.random) {
-      // Dynamic random shuffle
-      for (let itemIdx = finalQuestions.length - 1; itemIdx > 0; itemIdx--) {
-        const swapIdx = Math.floor(Math.random() * (itemIdx + 1));
-        [finalQuestions[itemIdx], finalQuestions[swapIdx]] = [finalQuestions[swapIdx], finalQuestions[itemIdx]];
-      }
-      finalQuestions = finalQuestions.slice(0, limit);
-    }
 
     return {
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
-      questions: finalQuestions,
+      questions: randomIds ? shuffle(questions) : questions,
     };
   }
 

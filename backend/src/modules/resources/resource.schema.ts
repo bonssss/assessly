@@ -30,7 +30,7 @@ export const queryResourceSchema = z.object({
   accessLevel: z.enum(["FREE", "TRIAL", "PAID"]).optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]).optional(),
   page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(20),
+  limit: z.coerce.number().int().positive().max(500).default(20),
 });
 
 export type CreateResourceInput = z.infer<typeof createResourceSchema>;

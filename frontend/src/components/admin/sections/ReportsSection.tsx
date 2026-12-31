@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { DataTable } from "../DataTable";
+import { QuestionQualityTable } from "../QuestionQualityTable";
 import { PageHeader, btn } from "@/components/ui-kit";
 import { api } from "@/lib/api";
 
@@ -12,8 +13,7 @@ export function ReportsSection() {
   const loadReports = async () => {
     setLoading(true);
     try {
-      const res = await api.admin.getDepartmentReports();
-      setReports(Array.isArray(res) ? res : res?.data || []);
+      setReports(await api.admin.getDepartmentReports());
     } catch (err: any) {
       toast.error(err.message || "Failed to load reports");
     } finally {
@@ -43,6 +43,19 @@ export function ReportsSection() {
         rows={reports}
         loading={loading}
         search={(r) => `${r.name} ${r.code}`}
+        exportAs={{
+          name: "department-report",
+          columns: [
+            ["Department", (r) => r.name],
+            ["Code", (r) => r.code],
+            ["Students", (r) => r.students],
+            ["Questions", (r) => r.questions],
+            ["Exams", (r) => r.exams],
+            ["Exams taken", (r) => r.examsTaken],
+            ["Average score %", (r) => r.avgScore],
+            ["Pass rate %", (r) => r.passRate],
+          ],
+        }}
         cols={[
           {
             h: "Department",
@@ -73,7 +86,8 @@ export function ReportsSection() {
           },
         ]}
       />
+
+      <QuestionQualityTable />
     </>
   );
 }
-

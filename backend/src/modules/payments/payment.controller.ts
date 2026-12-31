@@ -53,8 +53,33 @@ export const createPackageHandler = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const pkg = await paymentService.createPackage(req.body);
+    const pkg = await paymentService.createPackage(req.user!.id, req.body);
     sendSuccess(res, pkg, "Package created successfully", 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const listAllPackagesHandler = async (
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    sendSuccess(res, await paymentService.listAllPackages());
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updatePackageHandler = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const pkg = await paymentService.updatePackage(req.user!.id, req.params.id as string, req.body);
+    sendSuccess(res, pkg, "Package updated successfully");
   } catch (error) {
     next(error);
   }

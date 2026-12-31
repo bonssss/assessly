@@ -1,11 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Award, CheckCircle2, CreditCard, Download, FileText, ListChecks } from "lucide-react";
+import { Award, CheckCircle2, CreditCard, FileText, ListChecks } from "lucide-react";
 import { StudentShell } from "@/components/StudentShell";
 import { PageHeader, Section, Stat, StatusBadge, btn, td } from "@/components/ui-kit";
 import { ScrollReveal } from "@/components/ScrollReveal";
+import { StudyCoach } from "@/components/StudyCoach";
 import { StudentAnalyticsChart } from "@/components/StudentAnalyticsChart";
 import { api } from "@/lib/api";
+import type { StudyInsights } from "@/lib/api/insights.api";
 import { useAuth } from "@/lib/auth-context";
 
 export const Route = createFileRoute("/dashboard")({
@@ -29,6 +31,7 @@ function Dashboard() {
   const [entitlementStatus, setEntitlementStatus] = useState<any>(null);
   const [examHistory, setExamHistory] = useState<any[]>([]);
   const [recentQuestions, setRecentQuestions] = useState<any[]>([]);
+  const [insights, setInsights] = useState<StudyInsights | null>(null);
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -42,7 +45,9 @@ function Dashboard() {
         api.entitlements.getStatus().catch(() => null),
         api.exams.getHistory().catch(() => []),
         api.questions.list({ limit: 4 }).catch(() => ({ questions: [] })),
-      ]).then(([meData, entData, history, qData]) => {
+        api.insights.getStudyInsights().catch(() => null),
+      ]).then(([meData, entData, history, qData, insightData]) => {
+        setInsights(insightData);
         if (meData) {
           setDepartments(meData.departments || []);
           setTrialUsage(meData.trialUsage || null);
@@ -72,7 +77,13 @@ function Dashboard() {
   const used = trialUsage?.usedCount ?? 0;
   const limit = trialUsage?.quotaLimit ?? 5;
   const passMark = entitlementStatus?.passMarkPercentage ?? 50;
-  const isPaid = entitlementStatus?.hasActiveEntitlement;
+  const activePasses: Array<{ departmentId: string | null }> =
+    entitlementStatus?.activeEntitlements ?? [];
+  const isUnlocked = (departmentId: string) =>
+    activePasses.some((p) => p.departmentId === null || p.departmentId === departmentId);
+  const unlockedCount = departments.filter((d) => isUnlocked(d.id)).length;
+  const hasPass = activePasses.length > 0;
+  const withoutPass = used >= limit ? "Credits used" : "Free trial";
 
   return (
     <StudentShell>
@@ -88,6 +99,12 @@ function Dashboard() {
           }
         />
       </ScrollReveal>
+
+      {insights && user && (
+        <div className="mb-6">
+          <StudyCoach insights={insights} userId={user.id} />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
@@ -111,10 +128,10 @@ function Dashboard() {
           },
           {
             label: "Subscription Status",
-            value: (
-              <StatusBadge status={isPaid ? "Approved" : used >= limit ? "Rejected" : "Pending"} />
-            ),
-            hint: isPaid ? "Full access active" : "Purchase package for full access",
+            value: <StatusBadge status={hasPass ? "Active" : withoutPass} />,
+            hint: hasPass
+              ? `${unlockedCount} of ${departments.length} departments unlocked`
+              : "Purchase package for full access",
             icon: CreditCard,
           },
         ].map((item, idx) => (
@@ -147,14 +164,14 @@ function Dashboard() {
                     <div className="text-sm font-medium">{d.name}</div>
                     <div className="text-xs text-muted-foreground">{d.code}</div>
                   </div>
-                  <StatusBadge status={isPaid ? "Approved" : "Pending"} />
+                  <StatusBadge status={isUnlocked(d.id) ? "Active" : withoutPass} />
                 </div>
               ))}
             </div>
             <p className="border-t px-4 py-3 text-xs text-muted-foreground">
-              {isPaid
-                ? "All access is unlocked for your enrolled departments."
-                : "Full access unlocks once your Telebirr or CBE payment is approved."}
+              {departments.length > 0 && unlockedCount === departments.length
+                ? "All your departments are unlocked."
+                : "A department unlocks once your Telebirr or CBE payment for it is approved."}
             </p>
           </Section>
 
@@ -195,8 +212,12 @@ function Dashboard() {
           <Section
             title="Recent Exam Attempts"
             action={
-              <Link to="/exams" className="text-sm text-brand font-medium hover:underline">
-                View All Exams →
+              <Link
+                to="/results"
+                search={{}}
+                className="text-sm text-brand font-medium hover:underline"
+              >
+                View All Results →
               </Link>
             }
           >
@@ -208,9 +229,17 @@ function Dashboard() {
                   {examHistory.slice(0, 5).map((attempt) => (
                     <tr key={attempt.id} className="transition-colors hover:bg-muted/50">
                       <td className={td}>
-                        <div className="font-medium">
-                          {attempt.exam?.title || attempt.examTitle || "Timed Exam"}
-                        </div>
+                        {attempt.status === "IN_PROGRESS" ? (
+                          <div className="font-medium">{attempt.examTitle}</div>
+                        ) : (
+                          <Link
+                            to="/results"
+                            search={{ attemptId: attempt.id }}
+                            className="font-medium hover:text-brand hover:underline"
+                          >
+                            {attempt.examTitle}
+                          </Link>
+                        )}
                         <div className="text-xs text-muted-foreground">
                           {new Date(attempt.startedAt).toLocaleDateString()} · Status:{" "}
                           {attempt.status}

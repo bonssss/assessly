@@ -1,7 +1,10 @@
 import { request } from "./client";
+import { MAX_PAGE_SIZE, listAll } from "./list-all";
 
 export interface ExamResult {
   attemptId: string;
+  examTitle?: string;
+  submittedAt?: string | null;
   status: string;
   totalQuestions: number;
   correctAnswers: number;
@@ -25,6 +28,21 @@ export const examsApi = {
     return request(`/exams${queryStr ? `?${queryStr}` : ""}`);
   },
 
+  /** Every exam the user may see. */
+  listAll(): Promise<any[]> {
+    return listAll(async (page) => {
+      const { exams, total } = await examsApi.list({ page, limit: MAX_PAGE_SIZE });
+      return { items: exams, total };
+    });
+  },
+
+  async update(id: string, data: Record<string, unknown>): Promise<any> {
+    return request(`/exams/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
   async create(data: {
     departmentId: string;
     title: string;
@@ -40,7 +58,7 @@ export const examsApi = {
     });
   },
 
-  async delete(id: string): Promise<any> {
+  async delete(id: string): Promise<{ message: string; archived: boolean }> {
     return request(`/exams/${id}`, {
       method: "DELETE",
     });

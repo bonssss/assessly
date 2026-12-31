@@ -1,5 +1,6 @@
 import { prisma } from "../../prisma.js";
 import { IN_QUESTION_BANK } from "../questions/question.service.js";
+import { EXAM_IN_USE } from "../exams/exam.service.js";
 import { DEFAULT_PASS_MARK, getPlatformSettings } from "../settings/platform-settings.js";
 
 export function computeAttemptPercentage(attempt: any): number {
@@ -97,7 +98,7 @@ export class AdminAnalyticsService {
         _count: { id: true },
       }),
       prisma.question.count({ where: IN_QUESTION_BANK }),
-      prisma.exam.count(),
+      prisma.exam.count({ where: EXAM_IN_USE }),
       prisma.examAttempt.count(),
       prisma.examAttempt.count({ where: { status: "COMPLETED" } }),
       prisma.examAttempt.aggregate({
@@ -113,7 +114,7 @@ export class AdminAnalyticsService {
             select: {
               students: true,
               questions: { where: IN_QUESTION_BANK },
-              exams: true,
+              exams: { where: EXAM_IN_USE },
               resources: true,
             },
           },
@@ -248,7 +249,7 @@ export class AdminAnalyticsService {
           select: {
             students: true,
             questions: { where: IN_QUESTION_BANK },
-            exams: true,
+            exams: { where: EXAM_IN_USE },
           },
         },
         exams: {

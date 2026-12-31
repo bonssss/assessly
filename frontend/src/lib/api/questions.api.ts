@@ -1,4 +1,5 @@
 import { request } from "./client";
+import { MAX_PAGE_SIZE, listAll } from "./list-all";
 
 export const questionsApi = {
   async list(params?: {
@@ -6,6 +7,7 @@ export const questionsApi = {
     topic?: string;
     difficulty?: string;
     status?: string;
+    random?: boolean;
     page?: number;
     limit?: number;
   }): Promise<{
@@ -20,11 +22,20 @@ export const questionsApi = {
     if (params?.topic) search.set("topic", params.topic);
     if (params?.difficulty) search.set("difficulty", params.difficulty);
     if (params?.status) search.set("status", params.status);
+    if (params?.random) search.set("random", "true");
     if (params?.page) search.set("page", String(params.page));
     if (params?.limit) search.set("limit", String(params.limit));
 
     const queryStr = search.toString();
     return request(`/questions${queryStr ? `?${queryStr}` : ""}`);
+  },
+
+  /** The whole question bank, for admin screens. */
+  listAll(): Promise<any[]> {
+    return listAll(async (page) => {
+      const { questions, total } = await questionsApi.list({ page, limit: MAX_PAGE_SIZE });
+      return { items: questions, total };
+    });
   },
 
   async submitPractice(
@@ -74,4 +85,3 @@ export const questionsApi = {
     });
   },
 };
-

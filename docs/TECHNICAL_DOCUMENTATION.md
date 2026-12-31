@@ -160,6 +160,25 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
 - **Audit Logs (`GET /api/v1/admin/audit-logs`)**:
   - Paginated audit trail capturing actor, action (`PAYMENT_APPROVED`, `RESOURCE_UPLOADED`, `ROLE_CHANGED`), affected entity, and metadata diffs.
 
+### 2.7 Study Insights
+Worked out from existing answers on each request, so nothing extra is stored (`backend/src/modules/insights`).
+- `GET /api/v1/insights/me`: per department, topic mastery and a readiness score, plus the study streak and totals.
+  - Mastery is the share of correct answers, with recent answers counting more (30-day half-life).
+  - Readiness is 60% topic mastery across the whole question bank and 40% the average of the last three exams. It needs at least 10 answers.
+  - Days start at midnight in Ethiopia (UTC+3).
+- `GET /api/v1/insights/mistakes`: questions answered wrong that are due again. A question is mastered after three correct reviews, the second at least 1 day after the first and the third at least 3 days after the second. Answers go through the normal practice endpoint, so they use trial credits.
+- `GET /api/v1/insights/questions` (admin): success rate per question. `CHECK_ANSWER_KEY` means at least half the students chose the same option that is not marked correct.
+
+### 2.8 Notifications
+`GET /api/v1/notifications` builds the list from payments, passes, exams and resources. Which ones a user has seen is kept in their browser.
+
+### 2.9 Content Management
+- Deleting an exam that students have taken archives it, so they keep their results.
+- Practice refuses a question that is part of an exam the student is taking, because practice reveals the answer.
+- `GET /api/v1/departments/all` and `PATCH /api/v1/departments/:id` (admin) list, edit, archive and restore departments.
+- `GET /api/v1/payments/admin/packages` and `PATCH /api/v1/payments/admin/packages/:id` (admin) manage packages. A package's scope cannot be changed.
+- Students are emailed when a payment is approved or rejected.
+
 ---
 
 ## 3. Database Schema & Entity Relationships

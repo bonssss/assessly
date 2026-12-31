@@ -1,5 +1,7 @@
-import { ChevronLeft, ChevronRight, Loader2, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Loader2, Search } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
+import { downloadCsv, toCsv, type CsvColumn } from "@/lib/csv";
 import { Section, btn, input, td, th } from "@/components/ui-kit";
 
 export type Col<T> = { h: string; r: (row: T) => ReactNode };
@@ -11,6 +13,7 @@ export function DataTable<T extends { id: string }>({
   search,
   filters,
   actions,
+  exportAs,
   loading = false,
 }: {
   rows: T[];
@@ -18,6 +21,8 @@ export function DataTable<T extends { id: string }>({
   search: (r: T) => string;
   filters?: { label?: string; key: (r: T) => string; options: string[] };
   actions?: (r: T) => ReactNode;
+  /** Adds a button that downloads the filtered rows for Excel. */
+  exportAs?: { name: string; columns: CsvColumn<T>[] };
   loading?: boolean;
 }) {
   const [searchTerm, setSearchTerm] = useState("");
@@ -49,7 +54,7 @@ export function DataTable<T extends { id: string }>({
                 setPage(0);
               }}
               placeholder="Search..."
-              className={`${input} w-44 py-1.5 pl-8 text-xs sm:w-56`}
+              className={cn(input, "w-44 py-1.5 pl-8 text-xs sm:w-56")}
             />
           </div>
           {filters && (
@@ -59,7 +64,7 @@ export function DataTable<T extends { id: string }>({
                 setActiveFilter(e.target.value);
                 setPage(0);
               }}
-              className={`${input} w-auto py-1.5 text-xs`}
+              className={cn(input, "w-auto py-1.5 text-xs")}
             >
               <option value="All">All {filters.label ?? "Statuses"}</option>
               {filters.options.map((option) => (
@@ -68,6 +73,15 @@ export function DataTable<T extends { id: string }>({
                 </option>
               ))}
             </select>
+          )}
+          {exportAs && (
+            <button
+              onClick={() => downloadCsv(exportAs.name, toCsv(list, exportAs.columns))}
+              disabled={list.length === 0}
+              className={`${btn.outline} px-3 py-1.5 text-xs`}
+            >
+              <Download className="size-3.5" /> Export
+            </button>
           )}
         </div>
       }
@@ -151,4 +165,3 @@ export function DataTable<T extends { id: string }>({
     </Section>
   );
 }
-

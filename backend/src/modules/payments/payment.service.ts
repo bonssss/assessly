@@ -6,15 +6,19 @@ import {
   ConflictError,
   ForbiddenError,
 } from "../../common/errors/app-error.js";
+import { sendPaymentDecisionEmail } from "../../common/utils/email.js";
 import { storageProvider } from "../../common/storage/index.js";
 import type {
   SubmitPaymentInput,
   CreatePackageInput,
+  UpdatePackageInput,
   PaymentSettingInput,
 } from "./payment.schema.js";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const departmentSelect = { select: { id: true, name: true, code: true } };
+
+const recipientSelect = { select: { email: true, fullName: true } };
 
 /** Only an explicit all-department package may unlock everything. */
 const coversAllDepartments = (pkg: { scope: string }) => pkg.scope === "ALL_DEPARTMENTS";
@@ -62,9 +66,49 @@ export class PaymentService {
   /**
    * Admin: Create package
    */
-  async createPackage(data: CreatePackageInput) {
-    return prisma.package.create({
-      data,
+  async createPackage(actorId: string, data: CreatePackageInput) {
+    return prisma.$transaction(async (tx) => {
+      const pkg = await tx.package.create({ data });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: "PACKAGE_CREATED",
+          entityType: "PACKAGE",
+          entityId: pkg.id,
+          metadata: { name: pkg.name, price: data.price, scope: pkg.scope },
+        },
+      });
+      return pkg;
+    });
+  }
+
+  /**
+   * Admin: List every package, including drafts and archived ones
+   */
+  async listAllPackages() {
+    return prisma.package.findMany({ orderBy: { createdAt: "asc" } });
+  }
+
+  /**
+   * Admin: Change a package. Payments and passes that already exist keep their price and end date.
+   */
+  async updatePackage(actorId: string, id: string, data: UpdatePackageInput) {
+    const existing = await prisma.package.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundError("Package not found");
+    }
+    return prisma.$transaction(async (tx) => {
+      const pkg = await tx.package.update({ where: { id }, data });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: "PACKAGE_UPDATED",
+          entityType: "PACKAGE",
+          entityId: id,
+          metadata: { name: existing.name, oldPrice: existing.price.toString(), updates: data },
+        },
+      });
+      return pkg;
     });
   }
 
@@ -95,48 +139,65 @@ export class PaymentService {
       ? null
       : await this.requireEnrolledDepartment(userId, data.departmentId);
 
-    // Check for duplicate pending or approved transactions
-    const existing = await prisma.payment.findFirst({
-      where: {
-        channel: { equals: channel, mode: "insensitive" },
-        transactionRef,
-        status: { in: ["PENDING", "APPROVED"] },
-      },
-    });
-
-    if (existing) {
-      throw new ConflictError(
-        "A payment with this transaction reference has already been submitted or approved"
-      );
-    }
+    await this.assertReferenceUnused(prisma, channel, transactionRef);
 
     // Upload receipt to configured storage provider (Local Disk or S3/Cloudflare R2)
     const stored = await storageProvider.uploadFile(file, "receipts");
 
     // Create payment in PENDING status
-    const payment = await prisma.payment.create({
-      data: {
-        userId,
-        packageId,
-        departmentId,
-        amount: pkg.price,
-        channel,
-        transactionRef,
-        receiptKey: stored.key,
-        status: "PENDING",
-      },
-      include: {
-        package: {
-          select: { id: true, name: true, price: true, currency: true },
-        },
-        department: departmentSelect,
-      },
-    });
+    const payment = await prisma
+      .$transaction(async (tx) => {
+        // Simultaneous submissions of one reference wait here, so only the first gets through
+        const lockKey = `payment:${channel}:${transactionRef}`.toLowerCase();
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+        await this.assertReferenceUnused(tx, channel, transactionRef);
+        return tx.payment.create({
+          data: {
+            userId,
+            packageId,
+            departmentId,
+            amount: pkg.price,
+            channel,
+            transactionRef,
+            receiptKey: stored.key,
+            status: "PENDING",
+          },
+          include: {
+            package: {
+              select: { id: true, name: true, price: true, currency: true },
+            },
+            department: departmentSelect,
+          },
+        });
+      })
+      .catch(async (error: unknown) => {
+        await storageProvider.deleteFile(stored.key).catch(() => {});
+        throw error;
+      });
 
     return {
       payment,
       receiptPreviewUrl: stored.url,
     };
+  }
+
+  private async assertReferenceUnused(
+    db: Prisma.TransactionClient,
+    channel: string,
+    transactionRef: string
+  ): Promise<void> {
+    const existing = await db.payment.findFirst({
+      where: {
+        channel: { equals: channel, mode: "insensitive" },
+        transactionRef: { equals: transactionRef, mode: "insensitive" },
+        status: { in: ["PENDING", "APPROVED"] },
+      },
+    });
+    if (existing) {
+      throw new ConflictError(
+        "A payment with this transaction reference has already been submitted or approved"
+      );
+    }
   }
 
   private async requireEnrolledDepartment(userId: string, departmentId?: string) {
@@ -235,7 +296,7 @@ export class PaymentService {
   async approvePayment(adminId: string, paymentId: string, decisionNote?: string) {
     const payment = await prisma.payment.findUnique({
       where: { id: paymentId },
-      include: { package: true },
+      include: { package: true, department: departmentSelect, user: recipientSelect },
     });
 
     if (!payment) {
@@ -265,7 +326,7 @@ export class PaymentService {
       expiresAt = new Date(now.getTime() + pkg.durationDays * MS_PER_DAY);
     }
 
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // 1. Update Payment status to APPROVED
       const updatedPayment = await this.decidePendingPayment(tx, paymentId, {
         status: "APPROVED",
@@ -310,6 +371,16 @@ export class PaymentService {
         entitlement,
       };
     });
+
+    if (payment.user) {
+      await sendPaymentDecisionEmail(payment.user, {
+        approved: true,
+        packageName: pkg.name,
+        unlocks: payment.department?.name ?? "All departments",
+        expiresAt,
+      });
+    }
+    return result;
   }
 
   /**
@@ -337,6 +408,7 @@ export class PaymentService {
   async rejectPayment(adminId: string, paymentId: string, decisionNote: string) {
     const payment = await prisma.payment.findUnique({
       where: { id: paymentId },
+      include: { package: { select: { name: true } }, user: recipientSelect },
     });
 
     if (!payment) {
@@ -351,7 +423,7 @@ export class PaymentService {
 
     const now = new Date();
 
-    return prisma.$transaction(async (tx) => {
+    const rejected = await prisma.$transaction(async (tx) => {
       const updatedPayment = await this.decidePendingPayment(tx, paymentId, {
         status: "REJECTED",
         reviewedById: adminId,
@@ -374,6 +446,15 @@ export class PaymentService {
 
       return updatedPayment;
     });
+
+    if (payment.user) {
+      await sendPaymentDecisionEmail(payment.user, {
+        approved: false,
+        packageName: payment.package.name,
+        reason: decisionNote,
+      });
+    }
+    return rejected;
   }
 }
 

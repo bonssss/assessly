@@ -8,6 +8,8 @@ import { ResourcesSection } from "@/components/admin/sections/ResourcesSection";
 import { StudentsSection } from "@/components/admin/sections/StudentsSection";
 import { PaymentsSection } from "@/components/admin/sections/PaymentsSection";
 import { ExamsSection } from "@/components/admin/sections/ExamsSection";
+import { AuditSection } from "@/components/admin/sections/AuditSection";
+import { PackagesSection } from "@/components/admin/sections/PackagesSection";
 import { ReportsSection } from "@/components/admin/sections/ReportsSection";
 import { SettingsSection } from "@/components/admin/sections/SettingsSection";
 import { api } from "@/lib/api";
@@ -36,6 +38,8 @@ const titles: Record<string, [string, string]> = {
     "Performance Reports",
     "Department-level analytics, student completion metrics, and pass rates.",
   ],
+  packages: ["Access Packages", "Set what students can buy, the price and how long it lasts."],
+  audit: ["Audit Log", "Who changed what on the platform."],
   settings: [
     "Platform Settings",
     "Configure payment gateway credentials, pass marks, and trial policies.",
@@ -66,17 +70,12 @@ function AdminSectionComponent() {
   const navigate = useNavigate();
 
   const [departments, setDepartments] = useState<any[]>([]);
-  const [loadingDepts, setLoadingDepts] = useState(true);
 
   const loadDepartments = async () => {
-    setLoadingDepts(true);
     try {
-      const depts = await api.departments.list().catch(() => []);
-      setDepartments(Array.isArray(depts) ? depts : depts?.data || []);
+      setDepartments(await api.departments.list());
     } catch {
-      // silently handle
-    } finally {
-      setLoadingDepts(false);
+      toast.error("Departments could not be loaded");
     }
   };
 
@@ -99,13 +98,7 @@ function AdminSectionComponent() {
       case "questions":
         return <QuestionsSection departments={departments} getDeptName={getDeptName} />;
       case "departments":
-        return (
-          <DepartmentsSection
-            departments={departments}
-            loading={loadingDepts}
-            onRefresh={loadDepartments}
-          />
-        );
+        return <DepartmentsSection onRefresh={loadDepartments} />;
       case "resources":
         return <ResourcesSection departments={departments} getDeptName={getDeptName} />;
       case "students":
@@ -116,6 +109,10 @@ function AdminSectionComponent() {
         return <ExamsSection departments={departments} getDeptName={getDeptName} />;
       case "reports":
         return <ReportsSection />;
+      case "packages":
+        return <PackagesSection />;
+      case "audit":
+        return <AuditSection />;
       case "settings":
         return <SettingsSection />;
       default:

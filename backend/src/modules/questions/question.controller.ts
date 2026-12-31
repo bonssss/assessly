@@ -22,7 +22,25 @@ const OPTION_INDEX_MAP: Record<string, number> = {
 };
 
 function parseCsvLine(text: string): string[] {
-  return text.split(",").map((col) => col.replace(/^["']|["']$/g, "").trim());
+  // Commas inside quotes belong to the text, and "" inside quotes is one quote
+  const columns: string[] = [];
+  let column = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === '"' && quoted && text[index + 1] === '"') {
+      column += '"';
+      index++;
+    } else if (char === '"' && (quoted || column.trim() === "")) {
+      quoted = !quoted;
+    } else if (char === "," && !quoted) {
+      columns.push(column.trim());
+      column = "";
+    } else {
+      column += char;
+    }
+  }
+  return [...columns, column.trim()];
 }
 
 function parseDifficulty(val?: string): "EASY" | "MEDIUM" | "HARD" {
