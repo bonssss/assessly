@@ -156,8 +156,11 @@ export const deleteQuestionHandler = async (
 ): Promise<void> => {
   try {
     const { id } = req.params;
-    await questionService.deleteQuestion(id as string);
-    sendSuccess(res, { message: "Question deleted successfully" });
+    const { archived } = await questionService.deleteQuestion(id as string);
+    const message = archived
+      ? "Question removed. Students' past results are unchanged."
+      : "Question deleted successfully";
+    sendSuccess(res, { message, archived });
   } catch (error) {
     next(error);
   }

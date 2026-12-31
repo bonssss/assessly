@@ -16,6 +16,7 @@ import type {
   ListExamsQuery,
 } from "./exam.schema.js";
 
+import { IN_QUESTION_BANK } from "../questions/question.service.js";
 import { ExamAttemptService } from "./exam-attempt.service.js";
 import { ExamScoringService } from "./exam-scoring.service.js";
 
@@ -209,7 +210,7 @@ export class ExamService {
               id: true,
               name: true,
               code: true,
-              _count: { select: { questions: true } },
+              _count: { select: { questions: { where: IN_QUESTION_BANK } } },
             },
           },
           _count: { select: { questions: true } },
@@ -267,7 +268,7 @@ export class ExamService {
               id: true,
               name: true,
               code: true,
-              _count: { select: { questions: true } },
+              _count: { select: { questions: { where: IN_QUESTION_BANK } } },
             },
           },
           _count: { select: { questions: true, attempts: true } },
