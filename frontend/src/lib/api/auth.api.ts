@@ -49,6 +49,10 @@ export const authApi = {
     };
   },
 
+  async updateProfile(data: { fullName: string }): Promise<void> {
+    await request("/auth/me", { method: "PATCH", body: JSON.stringify(data) });
+  },
+
   logout() {
     authStorage.clear();
   },
