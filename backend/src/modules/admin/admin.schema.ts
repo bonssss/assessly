@@ -26,6 +26,23 @@ export const updateUserStatusSchema = z.object({
   status: z.enum(["ACTIVE", "SUSPENDED", "INACTIVE"]),
 });
 
+const payoutAccountSchema = z
+  .string()
+  .trim()
+  .max(100, "Account number must not exceed 100 characters")
+  .refine((value) => value.replace(/\D/g, "").length >= 8, "Enter a valid account or phone number");
+const payoutInstructionsSchema = z.string().trim().max(2000);
+
+export const updateSettingsSchema = z.object({
+  telebirrNumber: payoutAccountSchema.optional(),
+  telebirrInstructions: payoutInstructionsSchema.optional(),
+  cbeAccount: payoutAccountSchema.optional(),
+  cbeInstructions: payoutInstructionsSchema.optional(),
+  freeTrialQuestions: z.number().int().min(0).max(50).optional(),
+  passMarkPercentage: z.number().min(1).max(100).optional(),
+});
+
+export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;
 export type QueryAuditLogsInput = z.infer<typeof queryAuditLogsSchema>;
 export type QueryUsersInput = z.infer<typeof queryUsersSchema>;
 export type UpdateUserRoleInput = z.infer<typeof updateUserRoleSchema>;

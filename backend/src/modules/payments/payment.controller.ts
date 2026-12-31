@@ -24,7 +24,10 @@ export const createPaymentSettingHandler = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const setting = await paymentService.createPaymentSetting(req.body);
+    if (!req.user) {
+      throw new UnauthorizedError();
+    }
+    const setting = await paymentService.createPaymentSetting(req.user.id, req.body);
     sendSuccess(res, setting, "Payment method configured", 201);
   } catch (error) {
     next(error);

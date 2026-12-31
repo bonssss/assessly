@@ -46,7 +46,7 @@ const fakePrisma: any = {
     create: async () => ({}),
   },
   package: { findUnique: async ({ where }: any) => ({ id: where.id, scope: where.id, status: "PUBLISHED", price: 1 }) },
-  payment: { findUnique: async () => db.payment, update: async () => db.payment },
+  payment: { findUnique: async () => db.payment, updateMany: async () => ({ count: 1 }), findUniqueOrThrow: async () => db.payment },
   auditLog: { create: async () => ({}) },
   // Restores the previous state on failure, like a real rollback
   $transaction: async (work: any) => {

@@ -63,8 +63,8 @@ Assessly is an enterprise-grade higher education exit examination, mock testing,
 
 - **Roles & Permissions**:
   - `STUDENT`: Department self-assessment practice, timed mock exams, payment receipt submission, and learning resource downloads.
-  - `ADMIN`: Exit exam question authoring, bulk CSV/JSON imports, exam publishing, receipt verification, and study material uploads.
-  - `SUPER_ADMIN`: User role elevation/demotion, account activation/suspension, global settings configuration, and audit log inspection.
+  - `ADMIN`: Exit exam question authoring, bulk CSV/JSON imports, exam publishing, receipt verification, study material uploads, trial quota, audit log inspection, and suspending or activating students.
+  - `SUPER_ADMIN`: Everything an `ADMIN` can do, plus user role changes, suspending or activating administrators, and payment account details. Payment account and trial quota changes are written to the audit log.
 - **Password Security**:
   - Passwords hashed with `bcryptjs` using 12 salt rounds.
   - JWT tokens signed with `jsonwebtoken` (HS256 algorithm) containing claims: `userId`, `email`, and `role`.

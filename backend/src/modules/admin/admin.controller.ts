@@ -3,6 +3,7 @@ import { adminService } from "./admin.service.js";
 import {
   queryAuditLogsSchema,
   queryUsersSchema,
+  updateSettingsSchema,
   updateUserRoleSchema,
   updateUserStatusSchema,
 } from "./admin.schema.js";
@@ -121,7 +122,10 @@ export const updateSettingsHandler = async (
   next: NextFunction
 ) => {
   try {
-    const data = await adminService.updateSettings(req.body);
+    const data = await adminService.updateSettings(
+      req.user!,
+      updateSettingsSchema.parse(req.body)
+    );
     res.json({
       success: true,
       message: "Platform settings updated successfully",

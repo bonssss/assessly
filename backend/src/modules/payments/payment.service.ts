@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import prisma from "../../prisma.js";
 import {
   BadRequestError,
@@ -30,11 +31,21 @@ export class PaymentService {
   }
 
   /**
-   * Admin: Configure or create payment settings
+   * Super Admin: Configure or create payment settings
    */
-  async createPaymentSetting(data: PaymentSettingInput) {
-    return prisma.paymentSetting.create({
-      data,
+  async createPaymentSetting(actorId: string, data: PaymentSettingInput) {
+    return prisma.$transaction(async (tx) => {
+      const setting = await tx.paymentSetting.create({ data });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: "PAYMENT_ACCOUNT_CREATED",
+          entityType: "PAYMENT_SETTING",
+          entityId: setting.id,
+          metadata: { method: setting.method, newAccount: setting.accountDetails },
+        },
+      });
+      return setting;
     });
   }
 
@@ -256,14 +267,11 @@ export class PaymentService {
 
     return prisma.$transaction(async (tx) => {
       // 1. Update Payment status to APPROVED
-      const updatedPayment = await tx.payment.update({
-        where: { id: paymentId },
-        data: {
-          status: "APPROVED",
-          reviewedById: adminId,
-          reviewedAt: now,
-          decisionNote: decisionNote ?? "Payment verified and approved",
-        },
+      const updatedPayment = await this.decidePendingPayment(tx, paymentId, {
+        status: "APPROVED",
+        reviewedById: adminId,
+        reviewedAt: now,
+        decisionNote: decisionNote ?? "Payment verified and approved",
       });
 
       // 2. Create matching active Entitlement
@@ -305,6 +313,25 @@ export class PaymentService {
   }
 
   /**
+   * Records a decision only if the payment is still pending. The check and the update are one
+   * statement, so when two admins decide at the same moment only the first one succeeds.
+   */
+  private async decidePendingPayment(
+    tx: Prisma.TransactionClient,
+    paymentId: string,
+    decision: Prisma.PaymentUncheckedUpdateManyInput
+  ) {
+    const { count } = await tx.payment.updateMany({
+      where: { id: paymentId, status: "PENDING" },
+      data: decision,
+    });
+    if (count === 0) {
+      throw new ConflictError("Another administrator has just processed this payment");
+    }
+    return tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  }
+
+  /**
    * Admin: Reject payment with required reason (FR-PAY-10)
    */
   async rejectPayment(adminId: string, paymentId: string, decisionNote: string) {
@@ -325,14 +352,11 @@ export class PaymentService {
     const now = new Date();
 
     return prisma.$transaction(async (tx) => {
-      const updatedPayment = await tx.payment.update({
-        where: { id: paymentId },
-        data: {
-          status: "REJECTED",
-          reviewedById: adminId,
-          reviewedAt: now,
-          decisionNote,
-        },
+      const updatedPayment = await this.decidePendingPayment(tx, paymentId, {
+        status: "REJECTED",
+        reviewedById: adminId,
+        reviewedAt: now,
+        decisionNote,
       });
 
       await tx.auditLog.create({

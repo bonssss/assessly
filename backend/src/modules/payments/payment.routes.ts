@@ -101,11 +101,11 @@ router.post(
   createPackageHandler
 );
 
-// Admin configures payment method details (Telebirr/CBE)
+// Super Admin configures payment method details (Telebirr/CBE)
 router.post(
   "/admin/settings",
   requireAuth,
-  requireRoles("ADMIN", "SUPER_ADMIN"),
+  requireRoles("SUPER_ADMIN"),
   validateBody(paymentSettingSchema),
   createPaymentSettingHandler
 );
